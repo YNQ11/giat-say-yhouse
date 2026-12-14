@@ -16,7 +16,7 @@ const COLS = {
   ThanhVien: ['maKH', 'hoTen', 'sdt', 'email', 'matKhauHash', 'salt', 'token', 'ngayDangKy', 'soLanTichLuy', 'soLanDaDoi', 'ghiChu'],
   DonHang: ['maDon', 'taoLuc', 'loaiKhach', 'maKH', 'tenKhach', 'sdt', 'email', 'dichVuDuKien', 'kgUocTinh', 'tamTinh',
     'ghiChu', 'trangThai', 'chiTiet', 'tamTinhCuoi', 'uuDai', 'giamGia', 'thanhTien', 'thanhToanLuc', 'nhanDoLuc',
-    'no', 'traNoLuc', 'emailDaGui', 'tichLuy', 'henLay']
+    'no', 'traNoLuc', 'emailDaGui', 'tichLuy', 'henLay', 'phuThu']
 };
 const DEFAULT_SETTINGS = [
   ['tenTiem', 'GIẶT SẤY Y.HOUSE', 'Tên tiệm (hiện trên app, phiếu thu, email)'],
@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = [
   ['loaiUuDai', 'kg', 'kg = tặng số kg; phantram = giảm %'],
   ['giaTriUuDai', '2', 'Số kg được tặng hoặc số % được giảm'],
   ['kgToiThieu', '0', 'Đơn từ bao nhiêu kg mới được tính 1 lần (0 = đơn nào cũng tính)'],
+  ['giaToiThieu', '30000', 'Giá tối thiểu 1 lần giặt (đ): tiền dịch vụ thấp hơn mức này thì tính bằng mức này (0 = không áp)'],
   ['maDonTiepTheo', '1', 'Số của đơn kế tiếp'],
   ['maKHTiepTheo', '1', 'Số của thành viên kế tiếp'],
   ['khoGiay', '80', 'Khổ giấy máy in hóa đơn: 80 hoặc 58 (mm)'],
@@ -36,7 +37,7 @@ const DEFAULT_SETTINGS = [
   ['loiCamOn', 'Cảm ơn quý khách! Hẹn gặp lại.', 'Dòng cuối phiếu thu']
 ];
 const EDITABLE_SETTINGS = ['tenTiem', 'diaChi', 'sdtTiem', 'soLanTichLuy', 'loaiUuDai', 'giaTriUuDai', 'kgToiThieu',
-  'maDonTiepTheo', 'khoGiay', 'nganHang', 'soTaiKhoan', 'chuTaiKhoan', 'loiCamOn'];
+  'giaToiThieu', 'maDonTiepTheo', 'khoGiay', 'nganHang', 'soTaiKhoan', 'chuTaiKhoan', 'loiCamOn'];
 
 /* ============================ CÀI ĐẶT BAN ĐẦU ============================ */
 
@@ -314,6 +315,10 @@ const API = {
     }).filter(Boolean);
     if (!lines.length) throw new Error('Nhập ít nhất 1 dịch vụ có số lượng lớn hơn 0');
     const tamTinh = lines.reduce(function (a, l) { return a + l.thanhTien; }, 0);
+    // Giá tối thiểu 1 lần giặt: tiền dịch vụ chưa đủ thì bù lên cho đủ (áp TRƯỚC ưu đãi để quà tặng giữ nguyên giá trị)
+    const giaMin = giaToiThieu_(s);
+    const phuThu = tamTinh > 0 && tamTinh < giaMin ? giaMin - tamTinh : 0;
+    const tinhTien = tamTinh + phuThu;
 
     let tvT = null, m = null;
     if (o.loaiKhach === 'thanhvien' && o.maKH) {
@@ -321,13 +326,15 @@ const API = {
       m = tvT.rows.find(function (r) { return r.maKH === o.maKH; }) || null;
     }
     if (m) revertLoyalty_(o, m, s);
-    const r = computeReward_(lines, tamTinh, m, s, req.apDungUuDai !== false);
+    const r = computeReward_(lines, tinhTien, m, s, req.apDungUuDai !== false);
 
     o.chiTiet = JSON.stringify(lines);
     o.tamTinhCuoi = String(tamTinh);
     o.uuDai = r.text;
     o.giamGia = String(r.giam);
-    o.thanhTien = String(Math.max(0, tamTinh - r.giam));
+    o.phuThu = String(phuThu);
+    o.thanhTien = String(Math.max(0, tinhTien - r.giam));
+    o.ghiChu = minNote_(o.ghiChu, phuThu, giaMin);
     o.tichLuy = r.tichLuy;
     if (m) { m.soLanTichLuy = String(r.soLanMoi); m.soLanDaDoi = String(r.soLanDaDoiMoi); save_(tvT, m); }
 
@@ -409,6 +416,10 @@ const API = {
     const c = req.caiDat || {};
     if (c.soLanTichLuy !== undefined && !(+c.soLanTichLuy >= 1)) throw new Error('Số lần tích lũy phải từ 1 trở lên');
     if (c.maDonTiepTheo !== undefined && !(+c.maDonTiepTheo >= 1)) throw new Error('Số đơn kế tiếp không hợp lệ');
+    if (c.giaToiThieu !== undefined) {
+      if (!(+c.giaToiThieu >= 0)) throw new Error('Giá tối thiểu không hợp lệ');
+      c.giaToiThieu = String(Math.round(+c.giaToiThieu));
+    }
     EDITABLE_SETTINGS.forEach(function (k) {
       if (c[k] !== undefined && c[k] !== null) setSetting_(s, k, clean_(c[k]));
     });
@@ -456,6 +467,20 @@ function computeReward_(lines, tamTinh, m, s, apDung) {
   }
   if (kgMin <= 0 || tongKg >= kgMin) { res.soLanMoi += 1; res.tichLuy = 'cong'; }
   return res;
+}
+
+/** Giá tối thiểu 1 lần giặt (đ). Chưa có dòng giaToiThieu trong CaiDat thì mặc định 30.000đ; 0 = không áp. */
+function giaToiThieu_(s) {
+  if (s.giaToiThieu === undefined || s.giaToiThieu === '') return 30000;
+  return Math.max(0, Math.round(+s.giaToiThieu || 0));
+}
+
+const MIN_NOTE_RE = /\s*·?\s*Giá tối thiểu một lần giặt là [\d.]+đ/g;
+/** Thêm/bỏ dòng "Giá tối thiểu…" trong ghi chú đơn, giữ nguyên ghi chú nhân viên, không ghi trùng khi sửa cân. */
+function minNote_(ghiChu, phuThu, giaMin) {
+  let n = String(ghiChu || '').replace(MIN_NOTE_RE, '').replace(/^\s*·\s*/, '').trim();
+  if (phuThu > 0) n = (n ? n + ' · ' : '') + 'Giá tối thiểu một lần giặt là ' + money_(giaMin);
+  return n;
 }
 
 function revertLoyalty_(o, m, s) {
@@ -529,6 +554,8 @@ function sendDoneEmail_(o, s) {
         '<br><span style="color:#64748b;font-size:13px">' + fmtNum_(l.soLuong) + ' ' + esc_(l.donVi) + ' × ' + money_(l.gia) + '</span></td>' +
         '<td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">' + money_(l.thanhTien) + '</td></tr>';
     }).join('');
+    const minRow = v.phuThu > 0
+      ? '<tr><td style="padding:6px 0">Bù đủ giá tối thiểu ' + money_(v.tamTinhCuoi + v.phuThu) + '/lần</td><td style="text-align:right">+' + money_(v.phuThu) + '</td></tr>' : '';
     const discount = v.giamGia > 0
       ? '<tr><td style="padding:6px 0;color:#0f766e">' + esc_(v.uuDai) + '</td><td style="text-align:right;color:#0f766e">−' + money_(v.giamGia) + '</td></tr>' : '';
     const contact = [s.diaChi, s.sdtTiem].filter(String).map(esc_).join(' · ');
@@ -542,7 +569,7 @@ function sendDoneEmail_(o, s) {
       '<p>Chào <b>' + esc_(o.tenKhach) + '</b>,</p>' +
       '<p>Đơn <b>#' + esc_(o.maDon) + '</b> đã giặt sấy xong. Mời bạn ghé tiệm lấy đồ nhé.</p>' +
       '<table style="width:100%;border-collapse:collapse;font-size:15px">' + rows +
-      '<tr><td style="padding:8px 0">Tạm tính</td><td style="text-align:right">' + money_(v.tamTinhCuoi) + '</td></tr>' + discount +
+      '<tr><td style="padding:8px 0">Tạm tính</td><td style="text-align:right">' + money_(v.tamTinhCuoi) + '</td></tr>' + minRow + discount +
       '<tr><td style="padding:10px 0;font-weight:bold;font-size:17px">Cần thanh toán</td><td style="text-align:right;font-weight:bold;font-size:17px">' + money_(v.thanhTien) + '</td></tr>' +
       '</table>' +
       '<p style="background:#fef3c7;padding:10px 12px;border-radius:10px;font-size:14px">Khi đến lấy, bạn đưa mã thành viên trong app hoặc đọc <b>số đơn #' + esc_(o.maDon) + '</b> cho nhân viên.</p>' +
@@ -624,7 +651,7 @@ function publicSettings_(s) {
   return {
     tenTiem: s.tenTiem || 'GIẶT SẤY Y.HOUSE', diaChi: s.diaChi || '', sdtTiem: s.sdtTiem || '',
     soLanTichLuy: Math.max(1, +s.soLanTichLuy || 5), loaiUuDai: s.loaiUuDai || 'kg', giaTriUuDai: +s.giaTriUuDai || 0,
-    kgToiThieu: +s.kgToiThieu || 0, khoGiay: s.khoGiay || '80', nganHang: s.nganHang || '', soTaiKhoan: s.soTaiKhoan || '',
+    kgToiThieu: +s.kgToiThieu || 0, giaToiThieu: giaToiThieu_(s), khoGiay: s.khoGiay || '80', nganHang: s.nganHang || '', soTaiKhoan: s.soTaiKhoan || '',
     chuTaiKhoan: s.chuTaiKhoan || '', loiCamOn: s.loiCamOn || ''
   };
 }
@@ -660,7 +687,7 @@ function orderView_(o) {
     ghiChu: o.ghiChu, trangThai: o.trangThai, chiTiet: ct, tamTinhCuoi: +o.tamTinhCuoi || 0, uuDai: o.uuDai || '',
     giamGia: +o.giamGia || 0, thanhTien: +o.thanhTien || 0, thanhToanLuc: o.thanhToanLuc || '', nhanDoLuc: o.nhanDoLuc || '',
     no: o.no === '1', traNoLuc: o.traNoLuc || '', emailDaGui: o.emailDaGui === '1', tichLuy: o.tichLuy || '',
-    henLay: o.henLay || ''
+    henLay: o.henLay || '', phuThu: +o.phuThu || 0
   };
 }
 
