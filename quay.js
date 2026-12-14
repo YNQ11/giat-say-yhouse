@@ -327,6 +327,7 @@ function billTable(o) {
   return `<table class="money-table mt">
     ${o.chiTiet.map((l) => `<tr><td>${esc(l.ten)}<div class="small muted">${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</div></td><td>${money(l.thanhTien)}</td></tr>`).join('')}
     <tr><td>Tạm tính</td><td>${money(o.tamTinhCuoi)}</td></tr>
+    ${minRow(o)}
     ${o.giamGia ? `<tr class="disc"><td>🎁 ${esc(o.uuDai)}</td><td>−${money(o.giamGia)}</td></tr>` : ''}
     <tr class="total"><td>Tổng cộng</td><td>${money(o.thanhTien)}</td></tr></table>`;
 }
@@ -367,6 +368,11 @@ function renderOrder(body, o, tv, edit) {
 }
 
 /* --- Cân & tính tiền --- */
+// Giá tối thiểu 1 lần giặt: tiền dịch vụ chưa đủ thì bù lên (giống backend nv_thanhtoan)
+const giaMin = () => Math.max(0, +S.shop.giaToiThieu || 0);
+const phuThuOf = (sub) => (sub > 0 && sub < giaMin() ? giaMin() - sub : 0);
+const minRow = (o) => (o.phuThu ? `<tr><td>Bù đủ giá tối thiểu ${money(o.tamTinhCuoi + o.phuThu)}/lần</td><td>+${money(o.phuThu)}</td></tr>` : '');
+
 function previewReward(lines, sub, o, tv, apply) {
   const shop = S.shop; const N = shop.soLanTichLuy;
   if (!tv || o.loaiKhach !== 'thanhvien') return { giam: 0, text: '', eligible: false, count: 0 };
@@ -419,7 +425,8 @@ function renderCalc(body, o, tv) {
   };
   const drawSum = () => {
     const ls = lineObjs(); const sub = ls.reduce((a, l) => a + l.thanhTien, 0);
-    const r = previewReward(ls, sub, o, tv, st.apply);
+    const pt = phuThuOf(sub); const base = sub + pt;
+    const r = previewReward(ls, base, o, tv, st.apply);
     let rw = '';
     if (tv && o.loaiKhach === 'thanhvien') {
       if (r.eligible) {
@@ -433,8 +440,10 @@ function renderCalc(body, o, tv) {
     const ap = $('#apply', body); if (ap) ap.addEventListener('change', (e) => { st.apply = e.target.checked; drawSum(); });
     $('#sum', body).innerHTML = `<table class="money-table mt">
       <tr><td>Tạm tính</td><td>${money(sub)}</td></tr>
+      ${minRow({ tamTinhCuoi: sub, phuThu: pt })}
       ${r.giam ? `<tr class="disc"><td>🎁 ${esc(r.text)}</td><td>−${money(r.giam)}</td></tr>` : ''}
-      <tr class="total"><td>Tổng cộng</td><td>${money(Math.max(0, sub - r.giam))}</td></tr></table>`;
+      <tr class="total"><td>Tổng cộng</td><td>${money(Math.max(0, base - r.giam))}</td></tr></table>
+      ${pt ? `<div class="hint">Giá tối thiểu một lần giặt là ${money(giaMin())} – sẽ ghi vào ghi chú đơn và phiếu thu.</div>` : ''}`;
   };
   drawLines(); drawSum();
   setTimeout(() => { const f = $('.ln-q', body); if (f && !f.value) f.focus(); }, 60);
@@ -471,16 +480,18 @@ function receiptHTML(o, tv) {
       <tr><td>Khách:</td><td class="r">${esc(o.tenKhach)}</td></tr>
       ${o.loaiKhach === 'thanhvien' ? `<tr><td>Mã TV:</td><td class="r">${esc(o.maKH)}</td></tr>` : ''}
       ${o.sdt ? `<tr><td>SĐT:</td><td class="r">${maskPhone(o.sdt)}</td></tr>` : ''}
-      <tr><td>Nhận đồ:</td><td class="r">${fmtTime(o.taoLuc, true)}</td></tr>
+      ${o.loaiKhach === 'vanglai' ? '' : `<tr><td>Nhận đồ:</td><td class="r">${fmtTime(o.taoLuc, true)}</td></tr>`}
       ${o.henLay ? `<tr><td>Hẹn lấy:</td><td class="r">${fmtTime(o.henLay, true)}</td></tr>` : ''}
       <tr><td>Tính tiền:</td><td class="r">${fmtTime(o.thanhToanLuc, true)}</td></tr>
     </table><hr>
     <table>${o.chiTiet.map((l) => `<tr><td colspan="2"><b>${esc(l.ten)}</b></td></tr><tr><td>&nbsp; ${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</td><td class="r">${money(l.thanhTien)}</td></tr>`).join('')}</table><hr>
     <table>
       <tr><td>Tạm tính</td><td class="r">${money(o.tamTinhCuoi)}</td></tr>
+      ${o.phuThu ? `<tr><td>Bù đủ giá tối thiểu</td><td class="r">+${money(o.phuThu)}</td></tr>` : ''}
       ${o.giamGia ? `<tr><td>${esc(o.uuDai)}</td><td class="r">-${money(o.giamGia)}</td></tr>` : ''}
       <tr class="tot"><td>TỔNG CỘNG</td><td class="r">${money(o.thanhTien)}</td></tr>
     </table>
+    ${o.phuThu ? `<div class="c" style="margin-top:4px"><i>* Giá tối thiểu một lần giặt là ${money(o.tamTinhCuoi + o.phuThu)}</i></div>` : ''}
     ${qr ? `<hr><div class="c">Quét mã để chuyển khoản</div><img class="qr" src="${qr}" alt="VietQR"><div class="c">${esc(sh.nganHang)} · ${esc(sh.soTaiKhoan)}<br>${esc(sh.chuTaiKhoan || '')}</div>` : ''}
     ${tv && o.loaiKhach === 'thanhvien' ? `<hr><div class="c">Tích lũy thành viên: ${tv.soLanTichLuy}/${N} lần${tv.duocUuDai ? '<br><b>Lần sau được ưu đãi!</b>' : ''}</div>` : ''}
     <hr><div class="c">${esc(sh.loiCamOn || 'Cảm ơn quý khách!')}</div>
@@ -647,6 +658,12 @@ function renderGia() {
         <button class="btn ghost sm mt-s" id="svc-add">＋ Thêm dịch vụ</button>
         <p class="hint">Đơn cũ vẫn giữ giá lúc tính tiền, đổi giá chỉ áp dụng cho đơn mới. Muốn bỏ một dịch vụ, nên tắt thay vì xóa tên.</p>
         <button class="btn pri block lg mt" id="svc-save" data-busy="Đang lưu…">Lưu bảng giá</button>
+      </div>
+      <div class="card">
+        <h2>Giá tối thiểu 1 lần giặt</h2>
+        <label class="field mt"><span>Số tiền (đ) <em>0 = không áp</em></span><input class="inp" id="min-gia" inputmode="numeric" value="${giaMin() || 0}"></label>
+        <p class="hint">Đơn có tiền dịch vụ (số cân × đơn giá) thấp hơn mức này sẽ tính bằng mức này. Phiếu thu và ghi chú đơn sẽ ghi "Giá tối thiểu một lần giặt là …". Ưu đãi thành viên trừ sau khi đã bù.</p>
+        <button class="btn block mt" id="min-save" data-busy="Đang lưu…">Lưu giá tối thiểu</button>
       </div>`;
     $$('#svc-list .svc').forEach((row) => {
       const i = +row.dataset.i;
@@ -660,6 +677,11 @@ function renderGia() {
     $('#svc-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
       S.services = await nv('nv_luubanggia', { bangGia: rows });
       toast('Đã lưu bảng giá', 'ok'); renderGia();
+    }).catch(() => {}));
+    $('#min-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+      const v = Math.max(0, Math.round(parseNum($('#min-gia').value.replace(/\./g, ''))));
+      S.shop = await nv('nv_luucaidat', { caiDat: { giaToiThieu: String(v) } });
+      toast(v ? 'Giá tối thiểu: ' + money(v) + '/lần' : 'Đã tắt giá tối thiểu', 'ok'); renderGia();
     }).catch(() => {}));
   };
   draw();
@@ -861,7 +883,13 @@ function renderVangLai() {
     <button class="btn pri block lg mt" id="vl-pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>`;
   $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
   const lineObjs = () => st.lines.map((l) => { const sv = svcById(l.id); const q = parseNum(l.soLuong); return sv ? { id: sv.id, gia: sv.gia, soLuong: q, thanhTien: Math.round(q * sv.gia) } : null; }).filter(Boolean);
-  const drawSum = () => { const sub = lineObjs().reduce((a, l) => a + l.thanhTien, 0); $('#vl-sum').innerHTML = `<table class="money-table mt"><tr class="total"><td>Tổng cộng</td><td>${money(sub)}</td></tr></table>`; };
+  const drawSum = () => {
+    const sub = lineObjs().reduce((a, l) => a + l.thanhTien, 0); const pt = phuThuOf(sub);
+    $('#vl-sum').innerHTML = `<table class="money-table mt">
+      ${pt ? `<tr><td>Tạm tính</td><td>${money(sub)}</td></tr>${minRow({ tamTinhCuoi: sub, phuThu: pt })}` : ''}
+      <tr class="total"><td>Tổng cộng</td><td>${money(sub + pt)}</td></tr></table>
+      ${pt ? `<div class="hint">Giá tối thiểu một lần giặt là ${money(giaMin())} – sẽ ghi vào ghi chú đơn và phiếu thu.</div>` : ''}`;
+  };
   const drawLines = () => {
     $('#vl-lines').innerHTML = st.lines.map((l, i) => {
       const sv = svcById(l.id);

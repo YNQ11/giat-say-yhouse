@@ -121,6 +121,7 @@ function orderDetail(o) {
   if (!o.chiTiet.length) return `<div class="callout mt-s small">Gửi đồ lúc ${fmtTime(o.taoLuc, true)}${o.henLay ? ` · hẹn lấy ${fmtTime(o.henLay, true)}` : ''}.${o.ghiChu ? '<br>Ghi chú: ' + esc(o.ghiChu) : ''}</div>`;
   return `<table class="money-table mt-s small" style="background:#f8fafc;border-radius:10px;padding:4px 10px;display:table">
     ${o.chiTiet.map((l) => `<tr><td>${esc(l.ten)}<div class="tiny">${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</div></td><td>${money(l.thanhTien)}</td></tr>`).join('')}
+    ${o.phuThu ? `<tr><td>Bù đủ giá tối thiểu ${money(o.tamTinhCuoi + o.phuThu)}/lần</td><td>+${money(o.phuThu)}</td></tr>` : ''}
     ${o.giamGia ? `<tr class="disc"><td>🎁 ${esc(o.uuDai)}</td><td>−${money(o.giamGia)}</td></tr>` : ''}
     <tr class="total"><td style="font-size:15px">Tổng</td><td style="font-size:15px">${money(o.thanhTien)}</td></tr>
   </table>
@@ -132,6 +133,7 @@ function renderGia() {
   const s = K.shop;
   $('#v-gia').innerHTML = `<div class="card"><h2>Bảng giá</h2>
     <ul class="list mt-s">${K.services.map((v) => `<li class="item" style="cursor:default"><div class="grow"><b>${esc(v.ten)}</b></div><div class="r"><b class="num">${money(v.gia)}</b><span class="muted small">/${esc(v.donVi)}</span></div></li>`).join('')}</ul>
+    ${s.giaToiThieu > 0 ? `<p class="small mt-s">Giá tối thiểu một lần giặt là <b>${money(s.giaToiThieu)}</b>.</p>` : ''}
     <div class="callout mt">⭐ ${esc(rewardText(s))}.</div>
     ${s.diaChi || s.sdtTiem ? `<p class="small muted mt">${s.diaChi ? '📍 ' + esc(s.diaChi) + '<br>' : ''}${s.sdtTiem ? '📞 <a href="tel:' + esc(s.sdtTiem) + '">' + esc(s.sdtTiem) + '</a>' : ''}</p>` : ''}
   </div>`;
