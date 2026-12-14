@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e7490">
+  <title>App quầy – GIẶT SẤY Y.HOUSE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧺</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Đăng nhập bằng PIN -->
+<div id="login" class="login" hidden>
+  <form class="login-box" id="login-form" autocomplete="off">
+    <div class="logo">🧺</div>
+    <h1 class="center" style="font-size:20px" id="login-shop">GIẶT SẤY Y.HOUSE</h1>
+    <p class="center muted small" style="margin:4px 0 18px">App quầy dành cho nhân viên</p>
+    <label class="field"><span>Mã PIN</span>
+      <input class="inp center" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="••••" style="font-size:24px;letter-spacing:8px" required>
+    </label>
+    <button class="btn pri block lg mt" id="login-btn" type="submit" data-busy="Đang vào…">Vào app</button>
+    <p class="tiny center mt">PIN mặc định lúc mới cài: 1234 – nhớ đổi trong phần Cài đặt.</p>
+  </form>
+</div>
+
+<!-- App chính -->
+<div id="main" hidden>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="grow">
+        <div class="brand" id="shop-name">GIẶT SẤY Y.HOUSE<small>App quầy</small></div>
+      </div>
+      <button class="icon-btn" id="refresh-btn" title="Tải lại dữ liệu" aria-label="Tải lại">⟳</button>
+    </div>
+  </header>
+
+  <main class="app">
+    <div class="stats" id="stats"></div>
+
+    <section id="v-nhan" class="view"></section>
+    <section id="v-don" class="view" hidden></section>
+    <section id="v-khach" class="view" hidden></section>
+    <section id="v-gia" class="view" hidden></section>
+    <section id="v-caidat" class="view" hidden></section>
+  </main>
+
+  <nav class="nav">
+    <div class="nav-in">
+      <button data-view="nhan" class="on"><span class="ic">📥</span>Nhận đồ</button>
+      <button data-view="don"><span class="ic">🧾</span>Đơn hàng</button>
+      <button data-view="khach"><span class="ic">👥</span>Khách</button>
+      <button data-view="gia"><span class="ic">🏷️</span>Bảng giá</button>
+      <button data-view="caidat"><span class="ic">⚙️</span>Cài đặt</button>
+    </div>
+  </nav>
+</div>
+
+<div id="print-area"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="quay.js"></script>
+</body>
+</html>

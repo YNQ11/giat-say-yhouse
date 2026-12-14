@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e7490">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Y.HOUSE">
+  <title>Thành viên – GIẶT SẤY Y.HOUSE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧺</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Đăng nhập / đăng ký -->
+<div id="auth" class="login" hidden>
+  <div class="login-box">
+    <div class="logo">🧺</div>
+    <h1 class="center" style="font-size:20px" id="auth-shop">GIẶT SẤY Y.HOUSE</h1>
+    <p class="center muted small" style="margin:4px 0 16px">Thẻ thành viên · theo dõi đồ giặt · nhận ưu đãi</p>
+    <div class="seg" id="auth-seg">
+      <button type="button" data-t="in" class="on">Đăng nhập</button>
+      <button type="button" data-t="up">Đăng ký</button>
+    </div>
+    <form id="f-in" class="mt" autocomplete="on">
+      <label class="field"><span>Số điện thoại</span><input class="inp" name="sdt" inputmode="tel" autocomplete="tel" required></label>
+      <label class="field"><span>Mật khẩu</span><input class="inp" name="mk" type="password" autocomplete="current-password" required></label>
+      <button class="btn pri block lg mt" data-busy="Đang đăng nhập…">Đăng nhập</button>
+      <p class="tiny center mt">Được tiệm tạo tài khoản tại quầy? Mật khẩu ban đầu là <b>6 số cuối SĐT</b>.<br>Quên mật khẩu: nhờ nhân viên đặt lại.</p>
+    </form>
+    <form id="f-up" class="mt" hidden autocomplete="on">
+      <label class="field"><span>Họ tên</span><input class="inp" name="ten" autocomplete="name" required></label>
+      <label class="field"><span>Số điện thoại</span><input class="inp" name="sdt" inputmode="tel" autocomplete="tel" required></label>
+      <label class="field"><span>Email <em>(nhận báo đồ đã giặt xong)</em></span><input class="inp" name="email" type="email" autocomplete="email"></label>
+      <label class="field"><span>Mật khẩu <em>(ít nhất 6 ký tự)</em></span><input class="inp" name="mk" type="password" autocomplete="new-password" minlength="6" required></label>
+      <label class="check mt"><input type="checkbox" name="dongy" required><span class="small">Tôi đồng ý để tiệm lưu họ tên, SĐT, email và lịch sử giặt để quản lý đơn, tính ưu đãi và gửi thông báo.</span></label>
+      <button class="btn pri block lg mt" data-busy="Đang đăng ký…">Đăng ký thành viên</button>
+    </form>
+  </div>
+</div>
+
+<!-- App chính -->
+<div id="main" hidden>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="grow"><div class="brand" id="shop-name">GIẶT SẤY Y.HOUSE<small>Thành viên</small></div></div>
+      <button class="icon-btn" id="refresh-btn" aria-label="Tải lại">⟳</button>
+    </div>
+  </header>
+  <main class="app">
+    <section id="v-the" class="view"></section>
+    <section id="v-don" class="view" hidden></section>
+    <section id="v-gia" class="view" hidden></section>
+    <section id="v-tk" class="view" hidden></section>
+  </main>
+  <nav class="nav">
+    <div class="nav-in">
+      <button data-view="the" class="on"><span class="ic">💳</span>Thẻ của tôi</button>
+      <button data-view="don"><span class="ic">🧺</span>Đơn giặt</button>
+      <button data-view="gia"><span class="ic">🏷️</span>Bảng giá</button>
+      <button data-view="tk"><span class="ic">👤</span>Tài khoản</button>
+    </div>
+  </nav>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="khach.js"></script>
+</body>
+</html>

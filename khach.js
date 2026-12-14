@@ -1,0 +1,169 @@
+/* ============ APP THÀNH VIÊN – GIẶT SẤY Y.HOUSE ============ */
+const K = { token: localStorage.getItem('yh_token') || '', me: null, orders: [], shop: null, services: [], view: 'the', open: {} };
+
+document.addEventListener('DOMContentLoaded', () => {
+  $$('#auth-seg button').forEach((b) => b.addEventListener('click', () => {
+    $$('#auth-seg button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#f-in').hidden = b.dataset.t !== 'in'; $('#f-up').hidden = b.dataset.t !== 'up';
+  }));
+  $('#f-in').addEventListener('submit', (e) => {
+    e.preventDefault(); const f = e.target;
+    busy($('button', f), async () => {
+      const d = await api('kh_dangnhap', { sdt: f.sdt.value, matKhau: f.mk.value });
+      setToken(d.token); await load(); toast('Chào ' + d.thanhVien.hoTen + '!', 'ok');
+    }).catch(() => {});
+  });
+  $('#f-up').addEventListener('submit', (e) => {
+    e.preventDefault(); const f = e.target;
+    busy($('button', f), async () => {
+      const d = await api('kh_dangky', { hoTen: f.ten.value, sdt: f.sdt.value, email: f.email.value, matKhau: f.mk.value });
+      setToken(d.token); await load(); toast('Đăng ký thành công! Đây là thẻ thành viên của bạn.', 'ok');
+    }).catch(() => {});
+  });
+  $$('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
+  $('#refresh-btn').addEventListener('click', () => load(true).catch(() => {}));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && K.token && K.me) load().catch(() => {}); });
+
+  if (K.token) load().catch(showAuth); else showAuth();
+  api('public_info').then((d) => { $('#auth-shop').textContent = d.cuaHang.tenTiem; }).catch(() => {});
+});
+
+function setToken(t) { K.token = t; localStorage.setItem('yh_token', t); }
+function showAuth() { $('#main').hidden = true; $('#auth').hidden = false; }
+
+async function load(showToast) {
+  try {
+    const d = await api('kh_thongtin', { token: K.token });
+    K.me = d.thanhVien; K.orders = d.donHang; K.shop = d.cuaHang; K.services = d.bangGia;
+    $('#auth').hidden = true; $('#main').hidden = false;
+    $('#shop-name').innerHTML = `${esc(K.shop.tenTiem)}<small>Thành viên · ${esc(K.me.maKH)}</small>`;
+    go(K.view);
+    if (showToast) toast('Đã cập nhật');
+  } catch (e) {
+    if (/đăng nhập/i.test(e.message)) { localStorage.removeItem('yh_token'); K.token = ''; showAuth(); }
+    else toast(e.message, 'err');
+    throw e;
+  }
+}
+
+function go(view) {
+  K.view = view;
+  $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  $$('.view').forEach((v) => (v.hidden = v.id !== 'v-' + view));
+  ({ the: renderThe, don: renderDon, gia: renderGia, tk: renderTk })[view]();
+}
+
+const lastName = (n) => (String(n || '').trim().split(/\s+/).pop() || '');
+
+/* ---------- Thẻ thành viên ---------- */
+function renderThe() {
+  const m = K.me; const s = K.shop; const N = s.soLanTichLuy;
+  const active = K.orders.filter((o) => o.trangThai === 'dang_giat' || o.trangThai === 'cho_lay');
+  const debt = K.orders.filter((o) => o.no);
+  const dots = Array.from({ length: N + 1 }, (_, i) => i < N
+    ? `<span class="dot ${i < m.soLanTichLuy ? 'on' : ''}">${i < m.soLanTichLuy ? '✓' : i + 1}</span>`
+    : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
+  const gift = s.loaiUuDai === 'phantram' ? `giảm ${s.giaTriUuDai}%` : `tặng ${num(s.giaTriUuDai)}kg`;
+  $('#v-the').innerHTML = `
+    <div class="member-card mt">
+      <div class="row between"><div class="small" style="opacity:.85">${esc(s.tenTiem)}</div><span class="badge" style="background:rgba(255,255,255,.18);color:#fff">THÀNH VIÊN</span></div>
+      <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(m.hoTen)}</div>
+      <div class="small" style="opacity:.85">Mã: ${esc(m.maKH)}</div>
+      <div class="qr-box"><div id="qr"></div></div>
+      <div class="center small" style="opacity:.9">Đưa mã này cho nhân viên quét khi gửi hoặc nhận đồ</div>
+      <div class="speak">📣 Không mang điện thoại? Đọc cho nhân viên: <b>${esc(lastName(m.hoTen))} – ${esc(String(m.sdt).slice(-3))}</b></div>
+    </div>
+
+    ${debt.length ? `<div class="callout red mt">Bạn còn nợ <b>${money(debt.reduce((a, o) => a + o.thanhTien, 0))}</b> (đơn ${debt.map((o) => '#' + o.maDon).join(', ')}). Vui lòng thanh toán lần tới nhé.</div>` : ''}
+
+    <div class="card">
+      <div class="row between"><h2>Ưu đãi của bạn</h2><span class="tiny">Đã nhận quà ${m.soLanDaDoi} lần</span></div>
+      <div class="dots mt">${dots}</div>
+      <p class="small mt-s" style="margin-bottom:0">${m.duocUuDai
+        ? `🎉 <b>Đơn giặt tiếp theo của bạn được ${gift}!</b>`
+        : `Bạn đã giặt <b>${m.soLanTichLuy}/${N}</b> lần. Còn <b>${N - m.soLanTichLuy}</b> lần nữa, lần thứ ${N + 1} được <b>${gift}</b>.`}</p>
+      ${s.kgToiThieu > 0 ? `<p class="tiny">Mỗi đơn từ ${num(s.kgToiThieu)}kg được tính 1 lần.</p>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>Đồ đang ở tiệm</h2>
+      ${active.length ? active.map((o) => `
+        <div class="mt" style="border:1.5px solid var(--line);border-radius:12px;padding:12px">
+          <div class="row between"><b style="font-size:18px">Đơn #${o.maDon}</b>${statusBadge(o.trangThai)}</div>
+          <div class="timeline"><div class="on"></div><div class="${o.trangThai !== 'dang_giat' ? 'on' : ''}"></div><div></div></div>
+          <div class="row between tiny mt-s"><span>Đã nhận</span><span>Giặt xong</span><span>Bạn lấy đồ</span></div>
+          <p class="small" style="margin:10px 0 0">${o.trangThai === 'dang_giat'
+            ? `Gửi lúc ${fmtTime(o.taoLuc)}. Tiệm đang giặt sấy đồ của bạn${o.tamTinh ? ` – tạm tính ≈ ${money(o.tamTinh)}` : ''}.`
+            : `✅ <b>Đã giặt xong!</b> Mời bạn ghé lấy đồ. Cần thanh toán: <b>${money(o.thanhTien)}</b>${o.giamGia ? ` (đã giảm ${money(o.giamGia)})` : ''}.`}</p>
+        </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
+    </div>`;
+  const qrEl = $('#qr');
+  if (window.QRCode) new QRCode(qrEl, { text: 'YHOUSE:' + m.maKH, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+  else qrEl.innerHTML = `<div style="color:#000;font-weight:800;font-size:28px;padding:30px 10px">${esc(m.maKH)}</div>`;
+}
+
+/* ---------- Lịch sử đơn ---------- */
+function renderDon() {
+  const list = K.orders;
+  $('#v-don').innerHTML = `<div class="card"><h2>Lịch sử giặt</h2>
+    <ul class="list mt-s">${list.length ? list.map((o) => `
+      <li class="item" data-id="${o.maDon}" style="flex-wrap:wrap">
+        <div class="no">#${o.maDon}</div>
+        <div class="grow"><div class="small"><b>${fmtTime(o.taoLuc, true)}</b></div>
+          <div class="small muted ellip">${o.chiTiet.map((l) => esc(l.ten) + ' ' + num(l.soLuong) + esc(l.donVi)).join(', ') || 'Đang giặt – chưa cân'}</div></div>
+        <div class="r">${statusBadge(o.trangThai)}${o.no ? ' <span class="badge b-red">Nợ</span>' : ''}<div class="small num mt-s"><b>${o.thanhTien ? money(o.thanhTien) : ''}</b></div></div>
+        <div class="detail" style="width:100%" ${K.open[o.maDon] ? '' : 'hidden'}>${orderDetail(o)}</div>
+      </li>`).join('') : '<li class="empty">Bạn chưa có đơn giặt nào.<br>Lần tới ghé tiệm, đưa mã QR ở mục "Thẻ của tôi" cho nhân viên nhé!</li>'}</ul></div>`;
+  $$('#v-don .item').forEach((li) => li.addEventListener('click', () => { const id = li.dataset.id; K.open[id] = !K.open[id]; $('.detail', li).hidden = !K.open[id]; }));
+}
+
+function orderDetail(o) {
+  if (!o.chiTiet.length) return `<div class="callout mt-s small">Gửi đồ lúc ${fmtTime(o.taoLuc, true)}${o.kgUocTinh ? ` · cân sơ ${num(o.kgUocTinh)}kg (≈ ${money(o.tamTinh)})` : ''}.${o.ghiChu ? '<br>Ghi chú: ' + esc(o.ghiChu) : ''}</div>`;
+  return `<table class="money-table mt-s small" style="background:#f8fafc;border-radius:10px;padding:4px 10px;display:table">
+    ${o.chiTiet.map((l) => `<tr><td>${esc(l.ten)}<div class="tiny">${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</div></td><td>${money(l.thanhTien)}</td></tr>`).join('')}
+    ${o.giamGia ? `<tr class="disc"><td>🎁 ${esc(o.uuDai)}</td><td>−${money(o.giamGia)}</td></tr>` : ''}
+    <tr class="total"><td style="font-size:15px">Tổng</td><td style="font-size:15px">${money(o.thanhTien)}</td></tr>
+  </table>
+  <div class="tiny mt-s">Giặt xong: ${fmtTime(o.thanhToanLuc, true) || '—'}${o.nhanDoLuc ? ` · Đã lấy: ${fmtTime(o.nhanDoLuc, true)}` : ''}</div>`;
+}
+
+/* ---------- Bảng giá ---------- */
+function renderGia() {
+  const s = K.shop;
+  $('#v-gia').innerHTML = `<div class="card"><h2>Bảng giá</h2>
+    <ul class="list mt-s">${K.services.map((v) => `<li class="item" style="cursor:default"><div class="grow"><b>${esc(v.ten)}</b></div><div class="r"><b class="num">${money(v.gia)}</b><span class="muted small">/${esc(v.donVi)}</span></div></li>`).join('')}</ul>
+    <div class="callout mt">⭐ ${esc(rewardText(s))}.</div>
+    ${s.diaChi || s.sdtTiem ? `<p class="small muted mt">${s.diaChi ? '📍 ' + esc(s.diaChi) + '<br>' : ''}${s.sdtTiem ? '📞 <a href="tel:' + esc(s.sdtTiem) + '">' + esc(s.sdtTiem) + '</a>' : ''}</p>` : ''}
+  </div>`;
+}
+
+/* ---------- Tài khoản ---------- */
+function renderTk() {
+  const m = K.me;
+  $('#v-tk').innerHTML = `
+    <div class="card">
+      <h2>Thông tin của bạn</h2>
+      <label class="field mt"><span>Họ tên</span><input class="inp" id="t-ten" value="${esc(m.hoTen)}"></label>
+      <label class="field"><span>Số điện thoại</span><input class="inp" value="${esc(m.sdt)}" disabled></label>
+      <label class="field"><span>Email <em>(nhận báo đồ giặt xong)</em></span><input class="inp" id="t-email" type="email" value="${esc(m.email)}"></label>
+      <p class="hint">Muốn đổi SĐT, vui lòng nhờ nhân viên tại quầy.</p>
+      <button class="btn pri block mt" id="t-save" data-busy="Đang lưu…">Lưu thông tin</button>
+    </div>
+    <div class="card">
+      <h2>Đổi mật khẩu</h2>
+      <label class="field mt"><span>Mật khẩu hiện tại</span><input class="inp" id="p-old" type="password" autocomplete="current-password"></label>
+      <label class="field"><span>Mật khẩu mới</span><input class="inp" id="p-new" type="password" autocomplete="new-password" minlength="6"></label>
+      <button class="btn block mt" id="p-save" data-busy="Đang đổi…">Đổi mật khẩu</button>
+    </div>
+    <button class="btn danger block mt" id="logout">Đăng xuất</button>
+    <p class="tiny center mt">Mẹo: trên điện thoại, chọn "Thêm vào Màn hình chính" để mở app nhanh như ứng dụng.</p>`;
+  $('#t-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    K.me = await api('kh_capnhat', { token: K.token, hoTen: $('#t-ten').value, email: $('#t-email').value });
+    toast('Đã lưu thông tin', 'ok');
+  }).catch(() => {}));
+  $('#p-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const d = await api('kh_doimatkhau', { token: K.token, matKhauCu: $('#p-old').value, matKhauMoi: $('#p-new').value });
+    setToken(d.token); $('#p-old').value = ''; $('#p-new').value = ''; toast('Đã đổi mật khẩu', 'ok');
+  }).catch(() => {}));
+  $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_token'); location.reload(); });
+}
