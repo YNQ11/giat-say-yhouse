@@ -117,7 +117,7 @@ function renderNhan() {
   const now = new Date();
   const opts = [];
   const in3 = new Date(now.getTime() + 3 * 3600e3); in3.setMinutes(in3.getMinutes() < 30 ? 30 : 60, 0, 0);
-  opts.push(['Sau 3 tiếng', in3]);
+  if (now.getHours() < 18) opts.push(['Sau 3 tiếng', in3]);
   if (now.getHours() < 16) opts.push(['Chiều nay 17h', at(0, 17)]);
   if (now.getHours() < 19) opts.push(['Tối nay 20h', at(0, 20)]);
   opts.push(['Sáng mai 9h', at(1, 9)], ['Chiều mai 17h', at(1, 17)]);
@@ -126,8 +126,9 @@ function renderNhan() {
     $('#nh-hen').value = toLocal(opts[+c.dataset.i][1]);
     $$('#hen-chips .chip').forEach((x) => x.classList.toggle('on', x === c));
   }));
-  $('#nh-hen').value = toLocal(opts[n.loai ? 0 : 0][1]);
-  $('#hen-chips .chip').classList.add('on');
+  const def = now.getHours() >= 18 ? opts.findIndex((o) => o[0] === 'Sáng mai 9h') : 0;
+  $('#nh-hen').value = toLocal(opts[def][1]);
+  $$('#hen-chips .chip')[def].classList.add('on');
   $('#nh-hen').addEventListener('input', () => $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')));
   $('#nh-tao').addEventListener('click', (e) => busy(e.currentTarget, taoDon).catch(() => {}));
   renderKhBox();
