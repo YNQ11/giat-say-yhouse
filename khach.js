@@ -66,7 +66,7 @@ function renderThe() {
   const gift = s.loaiUuDai === 'phantram' ? `giảm ${s.giaTriUuDai}%` : `tặng ${num(s.giaTriUuDai)}kg`;
   $('#v-the').innerHTML = `
     <div class="member-card mt">
-      <div class="row between"><div class="small" style="opacity:.85">${esc(s.tenTiem)}</div><span class="badge" style="background:rgba(255,255,255,.18);color:#fff">THÀNH VIÊN</span></div>
+      <div class="row between"><div class="row" style="gap:8px"><img src="logo-icon-white.png" alt="" style="width:28px;height:28px;object-fit:contain"><div class="small" style="opacity:.9">${esc(s.tenTiem)}</div></div><span class="badge" style="background:rgba(255,255,255,.18);color:#fff">THÀNH VIÊN</span></div>
       <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(m.hoTen)}</div>
       <div class="small" style="opacity:.85">Mã: ${esc(m.maKH)}</div>
       <div class="qr-box"><div id="qr"></div></div>
@@ -93,7 +93,7 @@ function renderThe() {
           <div class="timeline"><div class="on"></div><div class="${o.trangThai !== 'dang_giat' ? 'on' : ''}"></div><div></div></div>
           <div class="row between tiny mt-s"><span>Đã nhận</span><span>Giặt xong</span><span>Bạn lấy đồ</span></div>
           <p class="small" style="margin:10px 0 0">${o.trangThai === 'dang_giat'
-            ? `Gửi lúc ${fmtTime(o.taoLuc)}. Tiệm đang giặt sấy đồ của bạn${o.tamTinh ? ` – tạm tính ≈ ${money(o.tamTinh)}` : ''}.`
+            ? `Gửi lúc ${fmtTime(o.taoLuc)}. Tiệm đang giặt sấy đồ của bạn${o.henLay ? ` – hẹn lấy <b>${fmtTime(o.henLay)}</b>` : ''}.`
             : `✅ <b>Đã giặt xong!</b> Mời bạn ghé lấy đồ. Cần thanh toán: <b>${money(o.thanhTien)}</b>${o.giamGia ? ` (đã giảm ${money(o.giamGia)})` : ''}.`}</p>
         </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
     </div>`;
@@ -118,7 +118,7 @@ function renderDon() {
 }
 
 function orderDetail(o) {
-  if (!o.chiTiet.length) return `<div class="callout mt-s small">Gửi đồ lúc ${fmtTime(o.taoLuc, true)}${o.kgUocTinh ? ` · cân sơ ${num(o.kgUocTinh)}kg (≈ ${money(o.tamTinh)})` : ''}.${o.ghiChu ? '<br>Ghi chú: ' + esc(o.ghiChu) : ''}</div>`;
+  if (!o.chiTiet.length) return `<div class="callout mt-s small">Gửi đồ lúc ${fmtTime(o.taoLuc, true)}${o.henLay ? ` · hẹn lấy ${fmtTime(o.henLay, true)}` : ''}.${o.ghiChu ? '<br>Ghi chú: ' + esc(o.ghiChu) : ''}</div>`;
   return `<table class="money-table mt-s small" style="background:#f8fafc;border-radius:10px;padding:4px 10px;display:table">
     ${o.chiTiet.map((l) => `<tr><td>${esc(l.ten)}<div class="tiny">${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</div></td><td>${money(l.thanhTien)}</td></tr>`).join('')}
     ${o.giamGia ? `<tr class="disc"><td>🎁 ${esc(o.uuDai)}</td><td>−${money(o.giamGia)}</td></tr>` : ''}

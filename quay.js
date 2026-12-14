@@ -92,7 +92,6 @@ function upsertOrder(o) {
 /* ================== NHẬN ĐỒ ================== */
 function renderNhan() {
   const n = S.nhan;
-  const opts = activeSvcs().map((s) => `<option value="${esc(s.id)}">${esc(s.ten)} – ${money(s.gia)}/${esc(s.donVi)}</option>`).join('');
   $('#v-nhan').innerHTML = `
     <div class="card">
       <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2></div>
@@ -103,26 +102,33 @@ function renderNhan() {
       <div id="kh-box" class="mt"></div>
     </div>
     <div class="card">
-      <div class="card-h"><h2><span class="step">2</span>Đồ gửi giặt</h2></div>
-      <label class="field"><span>Dịch vụ</span><select class="inp" id="nh-dv">${opts}</select></label>
-      <label class="field"><span>Cân sơ <em>(không bắt buộc – để báo giá tạm cho khách)</em></span>
-        <div class="row"><input class="inp" id="nh-kg" inputmode="decimal" placeholder="VD: 3,5"><b id="nh-unit" class="muted">kg</b></div>
-      </label>
-      <div class="callout mt-s" id="nh-tam" hidden></div>
+      <div class="card-h"><h2><span class="step">2</span>Thông tin đơn</h2></div>
+      <label class="field"><span>Dự kiến khách lấy đồ</span>
+        <input class="inp" id="nh-hen" type="datetime-local"></label>
+      <div class="chips mt-s" id="hen-chips"></div>
       <label class="field"><span>Ghi chú <em>(đồ ố, rách sẵn, giặt riêng, để quên đồ trong túi…)</em></span>
         <textarea class="inp" id="nh-note" rows="2" placeholder="VD: 1 áo trắng giặt riêng, áo sơ mi ố cổ"></textarea></label>
     </div>
     <button class="btn pri block lg mt" id="nh-tao" data-busy="Đang tạo đơn…">Tạo đơn nhận đồ</button>`;
-
   $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
-  const upd = () => {
-    const sv = svcById($('#nh-dv').value); const kg = parseNum($('#nh-kg').value);
-    $('#nh-unit').textContent = sv ? sv.donVi : '';
-    const el = $('#nh-tam');
-    if (sv && kg > 0) { el.hidden = false; el.innerHTML = `Tạm tính: <b>${num(kg)} ${esc(sv.donVi)} × ${money(sv.gia)} ≈ ${money(kg * sv.gia)}</b><br><span class="small">Báo miệng cho khách – số tiền chính thức tính sau khi giặt xong và cân lại.</span>`; }
-    else el.hidden = true;
-  };
-  $('#nh-dv').addEventListener('change', upd); $('#nh-kg').addEventListener('input', upd);
+  const pad = (x) => String(x).padStart(2, '0');
+  const toLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const at = (addDay, h) => { const d = new Date(); d.setDate(d.getDate() + addDay); d.setHours(h, 0, 0, 0); return d; };
+  const now = new Date();
+  const opts = [];
+  const in3 = new Date(now.getTime() + 3 * 3600e3); in3.setMinutes(in3.getMinutes() < 30 ? 30 : 60, 0, 0);
+  opts.push(['Sau 3 tiếng', in3]);
+  if (now.getHours() < 16) opts.push(['Chiều nay 17h', at(0, 17)]);
+  if (now.getHours() < 19) opts.push(['Tối nay 20h', at(0, 20)]);
+  opts.push(['Sáng mai 9h', at(1, 9)], ['Chiều mai 17h', at(1, 17)]);
+  $('#hen-chips').innerHTML = opts.map(([t, d], i) => `<button type="button" class="chip" data-i="${i}">${t}</button>`).join('');
+  $$('#hen-chips .chip').forEach((c) => c.addEventListener('click', () => {
+    $('#nh-hen').value = toLocal(opts[+c.dataset.i][1]);
+    $$('#hen-chips .chip').forEach((x) => x.classList.toggle('on', x === c));
+  }));
+  $('#nh-hen').value = toLocal(opts[n.loai ? 0 : 0][1]);
+  $('#hen-chips .chip').classList.add('on');
+  $('#nh-hen').addEventListener('input', () => $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')));
   $('#nh-tao').addEventListener('click', (e) => busy(e.currentTarget, taoDon).catch(() => {}));
   renderKhBox();
 }
@@ -155,7 +161,9 @@ function renderKhBox() {
     return;
   }
   box.innerHTML = `
-    <div class="row">
+    <button class="btn pri block lg" id="tv-scan2">📷 Quét mã QR của khách</button>
+    <div class="tiny center mt-s">hoặc khách không mang điện thoại: tìm theo tên + 3 số cuối</div>
+    <div class="row mt-s">
       <input class="inp grow" id="tv-q" placeholder="Tên, SĐT, hoặc tên + 3 số cuối (VD: Lan 567)" autocomplete="off">
       <button class="icon-btn" id="tv-scan" title="Quét mã QR của khách" aria-label="Quét mã">📷</button>
     </div>
@@ -179,7 +187,9 @@ function renderKhBox() {
     catch (e) { res.innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
   }, 350);
   q.addEventListener('input', doSearch);
-  $('#tv-scan').addEventListener('click', () => scanQR((text) => { q.value = text; doSearch(); }));
+  const onScan = () => scanQR((text) => { q.value = text; doSearch(); });
+  $('#tv-scan').addEventListener('click', onScan);
+  $('#tv-scan2').addEventListener('click', onScan);
   $('#tv-reg-toggle').addEventListener('click', () => { n.showReg = !n.showReg; $('#tv-reg').hidden = !n.showReg; if (n.showReg) $('#rg-ten').focus(); });
   $('#rg-btn').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const d = await nv('nv_taothanhvien', { hoTen: $('#rg-ten').value, sdt: $('#rg-sdt').value, email: $('#rg-email').value });
@@ -187,7 +197,6 @@ function renderKhBox() {
     toast(`Đã tạo thành viên ${d.thanhVien.maKH}. Mật khẩu app: ${d.matKhauMacDinh}` + (d.donDaGan ? ` · gắn ${d.donDaGan} đơn cũ` : ''), 'ok');
     renderKhBox();
   }).catch(() => {}));
-  setTimeout(() => q.focus(), 30);
 }
 
 function renderResults() {
@@ -205,7 +214,8 @@ function renderResults() {
 
 async function taoDon() {
   const n = S.nhan;
-  const data = { loaiKhach: n.loai, dichVuId: $('#nh-dv').value, kgUocTinh: parseNum($('#nh-kg').value), ghiChu: $('#nh-note').value };
+  const hen = $('#nh-hen').value;
+  const data = { loaiKhach: n.loai, henLay: hen ? hen + ':00+07:00' : '', ghiChu: $('#nh-note').value };
   if (n.loai === 'thanhvien') {
     if (!n.member) throw new Error('Chưa chọn thành viên – hoặc chuyển sang "Khách vãng lai"');
     data.maKH = n.member.maKH;
@@ -221,7 +231,7 @@ async function taoDon() {
       <div class="bignum mt-s">#${o.maDon}</div>
       <div class="muted mt-s">Ghi lên băng keo giấy dán túi đồ:</div>
       <div class="tape">${o.maDon} – ${esc(o.tenKhach)}</div>
-      ${o.tamTinh ? `<p class="mt">Tạm tính báo khách: <b>≈ ${money(o.tamTinh)}</b></p>` : ''}
+      ${o.henLay ? `<p class="mt">Hẹn khách lấy: <b>${fmtTime(o.henLay)}</b></p>` : ''}
       <button class="btn pri block lg mt" id="ok-next">Xong – nhận đơn tiếp</button>
     </div>`, { sticky: true });
   $('#ok-next', body).addEventListener('click', () => { closeSheet(); S.nhan = { loai: 'thanhvien', member: null, results: [], showReg: false }; renderNhan(); });
@@ -278,7 +288,7 @@ function renderDonList() {
       </div>
       <div class="r">
         ${statusBadge(o.trangThai)} ${o.no ? '<span class="badge b-red">Nợ</span>' : ''}
-        <div class="small mt-s num">${o.trangThai === 'dang_giat' ? (o.tamTinh ? '≈ ' + money(o.tamTinh) : '') : '<b>' + money(o.thanhTien) + '</b>'}</div>
+        <div class="small mt-s num">${o.trangThai === 'dang_giat' ? (o.henLay ? '⏰ ' + fmtTime(o.henLay) : '') : '<b>' + money(o.thanhTien) + '</b>'}</div>
       </div>
     </li>`).join('') : '<li class="empty">Không có đơn nào.</li>';
   $$('#don-list .item').forEach((li) => li.addEventListener('click', () => openOrder(+li.dataset.id)));
@@ -302,7 +312,8 @@ function orderHead(o) {
     <div class="callout mt-s" style="background:#f8fafc;color:inherit">
       <b>${esc(o.tenKhach)}</b> ${o.loaiKhach === 'thanhvien' ? `<span class="badge b-teal">${esc(o.maKH)}</span>` : '<span class="badge b-gray">Vãng lai</span>'}
       <div class="small muted">${o.sdt ? esc(o.sdt) : 'Không có SĐT'} · ${o.email ? esc(o.email) : 'không có email'}</div>
-      <div class="small mt-s">Nhận đồ: ${fmtTime(o.taoLuc, true)}${o.kgUocTinh ? ` · cân sơ ${num(o.kgUocTinh)}kg (≈ ${money(o.tamTinh)})` : ''}</div>
+      <div class="small mt-s">Nhận đồ: ${fmtTime(o.taoLuc, true)}</div>
+      ${o.henLay ? `<div class="small">⏰ Hẹn lấy: <b>${fmtTime(o.henLay, true)}</b></div>` : ''}
       ${o.thanhToanLuc ? `<div class="small">Tính tiền: ${fmtTime(o.thanhToanLuc, true)}</div>` : ''}
       ${o.nhanDoLuc ? `<div class="small">Khách nhận đồ: ${fmtTime(o.nhanDoLuc, true)}</div>` : ''}
       ${o.ghiChu ? `<div class="small mt-s">📝 ${esc(o.ghiChu)}</div>` : ''}
@@ -448,6 +459,7 @@ function receiptHTML(o, tv) {
     ? `https://img.vietqr.io/image/${encodeURIComponent(sh.nganHang)}-${encodeURIComponent(sh.soTaiKhoan)}-qr_only.png?amount=${o.thanhTien}&addInfo=${encodeURIComponent('YHOUSE DON ' + o.maDon)}&accountName=${encodeURIComponent(sh.chuTaiKhoan || '')}` : '';
   const N = sh.soLanTichLuy;
   return `<div class="receipt ${w58 ? 'w58' : ''}">
+    <img class="rlogo" src="logo.png" alt="">
     <h1>${esc(sh.tenTiem)}</h1>
     ${sh.diaChi ? `<div class="c">${esc(sh.diaChi)}</div>` : ''}${sh.sdtTiem ? `<div class="c">ĐT: ${esc(sh.sdtTiem)}</div>` : ''}
     <div class="t">PHIẾU THU</div>
@@ -457,6 +469,7 @@ function receiptHTML(o, tv) {
       ${o.loaiKhach === 'thanhvien' ? `<tr><td>Mã TV:</td><td class="r">${esc(o.maKH)}</td></tr>` : ''}
       ${o.sdt ? `<tr><td>SĐT:</td><td class="r">${maskPhone(o.sdt)}</td></tr>` : ''}
       <tr><td>Nhận đồ:</td><td class="r">${fmtTime(o.taoLuc, true)}</td></tr>
+      ${o.henLay ? `<tr><td>Hẹn lấy:</td><td class="r">${fmtTime(o.henLay, true)}</td></tr>` : ''}
       <tr><td>Tính tiền:</td><td class="r">${fmtTime(o.thanhToanLuc, true)}</td></tr>
     </table><hr>
     <table>${o.chiTiet.map((l) => `<tr><td colspan="2"><b>${esc(l.ten)}</b></td></tr><tr><td>&nbsp; ${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</td><td class="r">${money(l.thanhTien)}</td></tr>`).join('')}</table><hr>

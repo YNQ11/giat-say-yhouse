@@ -16,7 +16,7 @@ const COLS = {
   ThanhVien: ['maKH', 'hoTen', 'sdt', 'email', 'matKhauHash', 'salt', 'token', 'ngayDangKy', 'soLanTichLuy', 'soLanDaDoi', 'ghiChu'],
   DonHang: ['maDon', 'taoLuc', 'loaiKhach', 'maKH', 'tenKhach', 'sdt', 'email', 'dichVuDuKien', 'kgUocTinh', 'tamTinh',
     'ghiChu', 'trangThai', 'chiTiet', 'tamTinhCuoi', 'uuDai', 'giamGia', 'thanhTien', 'thanhToanLuc', 'nhanDoLuc',
-    'no', 'traNoLuc', 'emailDaGui', 'tichLuy']
+    'no', 'traNoLuc', 'emailDaGui', 'tichLuy', 'henLay']
 };
 const DEFAULT_SETTINGS = [
   ['tenTiem', 'GIẶT SẤY Y.HOUSE', 'Tên tiệm (hiện trên app, phiếu thu, email)'],
@@ -270,14 +270,15 @@ const API = {
       if (email && !isEmail_(email)) throw new Error('Email không hợp lệ');
     }
     const svs = services_(true);
-    const sv = svs.find(function (x) { return x.id === req.dichVuId; }) || svs[0];
+    const sv = svs.find(function (x) { return x.id === req.dichVuId; }) ||
+      svs.find(function (x) { return x.dangBan && x.donVi === 'kg'; }) || svs.find(function (x) { return x.dangBan; }) || svs[0];
     const kg = Math.max(0, round2_(+req.kgUocTinh || 0));
     const n = Math.max(1, +s.maDonTiepTheo || 1);
     const t = table_(SH.DH);
     const o = {
       maDon: String(n), taoLuc: now_(), loaiKhach: loai, maKH: maKH, tenKhach: ten, sdt: sdt, email: email,
       dichVuDuKien: sv ? sv.id : '', kgUocTinh: kg ? String(kg) : '', tamTinh: String(sv && kg ? Math.round(kg * sv.gia) : 0),
-      ghiChu: clean_(req.ghiChu), trangThai: 'dang_giat'
+      ghiChu: clean_(req.ghiChu), trangThai: 'dang_giat', henLay: clean_(req.henLay)
     };
     save_(t, o);
     setSetting_(s, 'maDonTiepTheo', n + 1);
@@ -533,7 +534,8 @@ function sendDoneEmail_(o, s) {
     const contact = [s.diaChi, s.sdtTiem].filter(String).map(esc_).join(' · ');
     const html =
       '<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;color:#0f172a">' +
-      '<div style="background:#0e7490;color:#fff;padding:18px 22px;border-radius:14px 14px 0 0">' +
+      '<div style="background:#3d9596;color:#fff;padding:18px 22px;border-radius:14px 14px 0 0">' +
+      '<img src="https://ynq11.github.io/giat-say-yhouse/logo-white.png" alt="Yhouse" width="72" style="display:block;margin-bottom:8px">' +
       '<div style="font-size:13px;opacity:.85">' + esc_(s.tenTiem) + '</div>' +
       '<div style="font-size:22px;font-weight:bold;margin-top:4px">Đồ của bạn đã giặt xong! 🧺</div></div>' +
       '<div style="border:1px solid #e2e8f0;border-top:0;padding:20px 22px;border-radius:0 0 14px 14px">' +
@@ -565,6 +567,10 @@ function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function table_(name) {
   const sh = ss_().getSheetByName(name);
   const cols = COLS[name];
+  if (sh.getLastColumn() < cols.length) {
+    if (sh.getMaxColumns() < cols.length) sh.insertColumnsAfter(sh.getMaxColumns(), cols.length - sh.getMaxColumns());
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#cffafe');
+  }
   const last = sh.getLastRow();
   const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (r, i) {
     const o = { _row: i + 2 };
@@ -653,7 +659,8 @@ function orderView_(o) {
     email: o.email, dichVuDuKien: o.dichVuDuKien, kgUocTinh: +o.kgUocTinh || 0, tamTinh: +o.tamTinh || 0,
     ghiChu: o.ghiChu, trangThai: o.trangThai, chiTiet: ct, tamTinhCuoi: +o.tamTinhCuoi || 0, uuDai: o.uuDai || '',
     giamGia: +o.giamGia || 0, thanhTien: +o.thanhTien || 0, thanhToanLuc: o.thanhToanLuc || '', nhanDoLuc: o.nhanDoLuc || '',
-    no: o.no === '1', traNoLuc: o.traNoLuc || '', emailDaGui: o.emailDaGui === '1', tichLuy: o.tichLuy || ''
+    no: o.no === '1', traNoLuc: o.traNoLuc || '', emailDaGui: o.emailDaGui === '1', tichLuy: o.tichLuy || '',
+    henLay: o.henLay || ''
   };
 }
 

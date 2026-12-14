@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --pri: #0e7490; --pri-d: #155e75; --pri-l: #ecfeff; --pri-m: #a5f3fc;
+  --pri: #3d9596; --pri-d: #2b7273; --pri-l: #ebf6f6; --pri-m: #b3dcdc;
   --ink: #0f172a; --ink2: #475569; --ink3: #94a3b8; --line: #e2e8f0;
   --bg: #f1f5f9; --card: #fff; --ok: #15803d; --warn: #b45309; --err: #b91c1c;
   --r: 14px; --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 16px rgba(15, 23, 42, .05);
@@ -37,7 +37,7 @@ a { color: var(--pri); }
 .app { max-width: 760px; margin: 0 auto; padding: 0 14px 96px; }
 .topbar {
   position: sticky; top: 0; z-index: 20; background: var(--pri); color: #fff;
-  padding: 12px 16px; box-shadow: 0 2px 10px rgba(14, 116, 144, .25);
+  padding: 12px 16px; box-shadow: 0 2px 10px rgba(43, 114, 115, .25);
 }
 .topbar-in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
 .brand { font-weight: 800; letter-spacing: .3px; font-size: 16px; }
@@ -78,7 +78,7 @@ a { color: var(--pri); }
   outline: none; transition: border-color .15s, box-shadow .15s; font-size: 16px;
 }
 textarea.inp { resize: vertical; min-height: 64px; }
-.inp:focus { border-color: var(--pri); box-shadow: 0 0 0 3px rgba(14, 116, 144, .12); }
+.inp:focus { border-color: var(--pri); box-shadow: 0 0 0 3px rgba(61, 149, 150, .15); }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--pri); flex: none; }
@@ -176,16 +176,17 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .toast.ok { background: var(--ok); }
 
 /* Login */
-.login { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: linear-gradient(160deg, #0e7490 0%, #155e75 55%, #0f172a 100%); }
+.login { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: linear-gradient(160deg, #3d9596 0%, #2b7273 55%, #163c3d 100%); }
 .login-box { background: #fff; border-radius: 22px; padding: 26px 22px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
-.logo { width: 56px; height: 56px; border-radius: 16px; background: var(--pri-l); display: grid; place-items: center; font-size: 28px; margin: 0 auto 10px; }
+.logo { display: block; width: 150px; height: auto; margin: 0 auto 6px; }
+.hd-logo { width: 34px; height: 34px; object-fit: contain; flex: none; }
 
 /* Big order number */
 .bignum { font-size: 64px; font-weight: 800; color: var(--pri-d); line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
 .tape { display: inline-block; background: #fef9c3; border: 1px dashed #ca8a04; padding: 10px 18px; font-weight: 700; font-size: 20px; transform: rotate(-1.5deg); border-radius: 4px; margin-top: 10px; }
 
 /* Thẻ thành viên (app khách) */
-.member-card { background: linear-gradient(135deg, #0e7490, #164e63); color: #fff; border-radius: 20px; padding: 18px; box-shadow: 0 10px 30px rgba(14, 116, 144, .3); }
+.member-card { background: linear-gradient(135deg, #3d9596, #24595a); color: #fff; border-radius: 20px; padding: 18px; box-shadow: 0 10px 30px rgba(43, 114, 115, .3); }
 .qr-box { background: #fff; border-radius: 14px; padding: 12px; display: grid; place-items: center; margin: 14px auto 6px; width: 224px; }
 .qr-box img, .qr-box canvas { display: block; }
 .speak { background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
@@ -196,6 +197,8 @@ textarea.inp { resize: vertical; min-height: 64px; }
 /* Phiếu thu (xem trước + in) */
 .receipt { font-family: 'Be Vietnam Pro', Arial, sans-serif; color: #000; background: #fff; width: 302px; margin: 0 auto; padding: 14px 12px; font-size: 13px; line-height: 1.4; border: 1px solid var(--line); border-radius: 6px; }
 .receipt.w58 { width: 220px; font-size: 11.5px; }
+.receipt .rlogo { display: block; width: 110px; margin: 0 auto 4px; filter: grayscale(1) brightness(.35) contrast(1.6); }
+.receipt.w58 .rlogo { width: 84px; }
 .receipt h1 { font-size: 17px; text-align: center; font-weight: 800; }
 .receipt .c { text-align: center; }
 .receipt .t { text-align: center; font-weight: 800; font-size: 15px; margin: 8px 0 4px; letter-spacing: 1px; }
