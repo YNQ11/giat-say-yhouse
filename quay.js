@@ -464,37 +464,41 @@ function renderCalc(body, o, tv) {
   const bk = $('#back', body); if (bk) bk.addEventListener('click', () => renderOrder(body, o, tv));
 }
 
-/* --- Phiếu thu --- */
+/* --- Phiếu thu (bản gọn: tên + mã khách in to để tìm túi đồ trên kệ) --- */
 function receiptHTML(o, tv) {
   const sh = S.shop; const w58 = String(sh.khoGiay) === '58';
   const qr = sh.nganHang && sh.soTaiKhoan && o.thanhTien > 0
     ? `https://img.vietqr.io/image/${encodeURIComponent(sh.nganHang)}-${encodeURIComponent(sh.soTaiKhoan)}-qr_only.png?amount=${o.thanhTien}&addInfo=${encodeURIComponent('YHOUSE DON ' + o.maDon)}&accountName=${encodeURIComponent(sh.chuTaiKhoan || '')}` : '';
   const N = sh.soLanTichLuy;
+  const tvien = o.loaiKhach === 'thanhvien' && o.maKH;
+  const shopLine = [sh.diaChi, sh.sdtTiem ? 'ĐT ' + sh.sdtTiem : ''].filter(Boolean).map(esc).join(' · ');
+  const meta = [
+    o.sdt ? 'SĐT ' + maskPhone(o.sdt) : '',
+    o.thanhToanLuc ? 'Xong ' + fmtTime(o.thanhToanLuc) : '',
+    o.henLay ? 'Hẹn lấy <b>' + fmtTime(o.henLay) + '</b>' : ''
+  ].filter(Boolean).join(' · ');
+  const adj = o.phuThu || o.giamGia;
+  const foot = [
+    tv && o.loaiKhach === 'thanhvien' ? `Tích lũy ${tv.soLanTichLuy}/${N} lần${tv.duocUuDai ? ' – <b>lần sau được ưu đãi!</b>' : ''}` : '',
+    esc(sh.loiCamOn || 'Cảm ơn quý khách!')
+  ].filter(Boolean).join(' · ');
   return `<div class="receipt ${w58 ? 'w58' : ''}">
-    <img class="rlogo" src="logo.png" alt="">
-    <h1>${esc(sh.tenTiem)}</h1>
-    ${sh.diaChi ? `<div class="c">${esc(sh.diaChi)}</div>` : ''}${sh.sdtTiem ? `<div class="c">ĐT: ${esc(sh.sdtTiem)}</div>` : ''}
-    <div class="t">PHIẾU THU</div>
-    <table>
-      <tr><td>Số đơn:</td><td class="r"><b style="font-size:16px">#${o.maDon}</b></td></tr>
-      <tr><td>Khách:</td><td class="r">${esc(o.tenKhach)}</td></tr>
-      ${o.loaiKhach === 'thanhvien' ? `<tr><td>Mã TV:</td><td class="r">${esc(o.maKH)}</td></tr>` : ''}
-      ${o.sdt ? `<tr><td>SĐT:</td><td class="r">${maskPhone(o.sdt)}</td></tr>` : ''}
-      ${o.loaiKhach === 'vanglai' ? '' : `<tr><td>Nhận đồ:</td><td class="r">${fmtTime(o.taoLuc, true)}</td></tr>`}
-      ${o.henLay ? `<tr><td>Hẹn lấy:</td><td class="r">${fmtTime(o.henLay, true)}</td></tr>` : ''}
-      <tr><td>Tính tiền:</td><td class="r">${fmtTime(o.thanhToanLuc, true)}</td></tr>
-    </table><hr>
-    <table>${o.chiTiet.map((l) => `<tr><td colspan="2"><b>${esc(l.ten)}</b></td></tr><tr><td>&nbsp; ${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</td><td class="r">${money(l.thanhTien)}</td></tr>`).join('')}</table><hr>
-    <table>
-      <tr><td>Tạm tính</td><td class="r">${money(o.tamTinhCuoi)}</td></tr>
+    <div class="rhead"><img src="logo.png" alt=""><span>${esc(sh.tenTiem)}</span><span class="rtag">PHIẾU THU</span></div>
+    ${shopLine ? `<div class="rshop">${shopLine}</div>` : ''}
+    <div class="rname">${esc(o.tenKhach)}</div>
+    <div class="rcode">${tvien
+      ? `<span class="rkh">${esc(o.maKH)}</span><span class="rdon">Đơn #${o.maDon}</span>`
+      : `<span class="rkh">#${o.maDon}</span><span class="rdon">Vãng lai</span>`}</div>
+    ${meta ? `<div class="rmeta">${meta}</div>` : ''}
+    <table class="rlines">${o.chiTiet.map((l) => `<tr><td>${esc(l.ten)} <span class="q">${num(l.soLuong)}${esc(l.donVi)}×${money(l.gia).replace('đ', '')}</span></td><td class="r">${money(l.thanhTien)}</td></tr>`).join('')}
+      ${adj ? `<tr class="sub"><td>Tạm tính</td><td class="r">${money(o.tamTinhCuoi)}</td></tr>` : ''}
       ${o.phuThu ? `<tr><td>Bù đủ giá tối thiểu</td><td class="r">+${money(o.phuThu)}</td></tr>` : ''}
       ${o.giamGia ? `<tr><td>${esc(o.uuDai)}</td><td class="r">-${money(o.giamGia)}</td></tr>` : ''}
-      <tr class="tot"><td>TỔNG CỘNG</td><td class="r">${money(o.thanhTien)}</td></tr>
+      <tr class="tot"><td>TỔNG${o.no ? ' <span class="rno">CHƯA TRẢ</span>' : ''}</td><td class="r">${money(o.thanhTien)}</td></tr>
     </table>
-    ${o.phuThu ? `<div class="c" style="margin-top:4px"><i>* Giá tối thiểu một lần giặt là ${money(o.tamTinhCuoi + o.phuThu)}</i></div>` : ''}
-    ${qr ? `<hr><div class="c">Quét mã để chuyển khoản</div><img class="qr" src="${qr}" alt="VietQR"><div class="c">${esc(sh.nganHang)} · ${esc(sh.soTaiKhoan)}<br>${esc(sh.chuTaiKhoan || '')}</div>` : ''}
-    ${tv && o.loaiKhach === 'thanhvien' ? `<hr><div class="c">Tích lũy thành viên: ${tv.soLanTichLuy}/${N} lần${tv.duocUuDai ? '<br><b>Lần sau được ưu đãi!</b>' : ''}</div>` : ''}
-    <hr><div class="c">${esc(sh.loiCamOn || 'Cảm ơn quý khách!')}</div>
+    ${o.phuThu ? `<div class="rnote">* Giá tối thiểu một lần giặt là ${money(o.tamTinhCuoi + o.phuThu)}</div>` : ''}
+    ${qr ? `<div class="rqr"><img src="${qr}" alt="VietQR"><div>Quét mã để chuyển khoản<br><b>${esc(sh.nganHang)} · ${esc(sh.soTaiKhoan)}</b><br>${esc(sh.chuTaiKhoan || '')}</div></div>` : ''}
+    <div class="rfoot">${foot}</div>
   </div>`;
 }
 

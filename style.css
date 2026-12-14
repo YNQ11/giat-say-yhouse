@@ -194,21 +194,41 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .timeline div { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
 .timeline div.on { background: var(--pri); }
 
-/* Phiếu thu (xem trước + in) */
-.receipt { font-family: 'Be Vietnam Pro', Arial, sans-serif; color: #000; background: #fff; width: 302px; margin: 0 auto; padding: 14px 12px; font-size: 13px; line-height: 1.4; border: 1px solid var(--line); border-radius: 6px; }
-.receipt.w58 { width: 220px; font-size: 11.5px; }
-.receipt .rlogo { display: block; width: 110px; margin: 0 auto 4px; filter: grayscale(1) brightness(.35) contrast(1.6); }
-.receipt.w58 .rlogo { width: 84px; }
-.receipt h1 { font-size: 17px; text-align: center; font-weight: 800; }
-.receipt .c { text-align: center; }
-.receipt .t { text-align: center; font-weight: 800; font-size: 15px; margin: 8px 0 4px; letter-spacing: 1px; }
-.receipt hr { border: 0; border-top: 1px dashed #000; margin: 7px 0; }
+/* Phiếu thu (xem trước + in) – bản gọn: tên + mã khách in to để tìm túi đồ trên kệ */
+.receipt { font-family: 'Be Vietnam Pro', Arial, sans-serif; color: #000; background: #fff; width: 302px; margin: 0 auto; padding: 8px 10px; font-size: 12.5px; line-height: 1.3; border: 1px solid var(--line); border-radius: 6px; }
+.receipt.w58 { width: 220px; font-size: 11px; padding: 6px 6px; }
+.receipt .rhead { display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 12.5px; }
+.receipt .rhead img { width: 22px; height: auto; filter: grayscale(1) brightness(.35) contrast(1.6); }
+.receipt .rhead .rtag { margin-left: auto; font-size: 10.5px; letter-spacing: .5px; }
+.receipt .rshop { font-size: 10px; line-height: 1.25; }
+.receipt .rname { font-size: 25px; font-weight: 900; line-height: 1.1; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; border-top: 2px solid #000; padding-top: 5px; margin-top: 4px; }
+.receipt .rcode { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; border-bottom: 2px solid #000; padding-bottom: 3px; }
+.receipt .rkh { font-size: 30px; font-weight: 900; letter-spacing: 1px; line-height: 1.1; }
+.receipt .rdon { font-size: 16px; font-weight: 800; white-space: nowrap; }
+.receipt .rmeta { font-size: 11px; margin-top: 3px; }
 .receipt table { width: 100%; border-collapse: collapse; }
-.receipt td { padding: 2px 0; vertical-align: top; }
-.receipt td.r { text-align: right; white-space: nowrap; }
-.receipt .tot td { font-size: 16px; font-weight: 800; padding-top: 4px; }
-.receipt .qr { display: block; margin: 6px auto 0; width: 150px; height: 150px; }
-.receipt.w58 .qr { width: 120px; height: 120px; }
+.receipt td { padding: 1px 0; vertical-align: top; }
+.receipt td.r { text-align: right; white-space: nowrap; padding-left: 6px; }
+.receipt .rlines { margin-top: 3px; border-top: 1px dashed #000; }
+.receipt .rlines tr:first-child td { padding-top: 3px; }
+.receipt .rlines .q { white-space: nowrap; }
+.receipt .rlines .sub td { border-top: 1px dashed #000; }
+.receipt .rlines .tot td { font-size: 16px; font-weight: 800; border-top: 1px dashed #000; padding-top: 2px; }
+.receipt .rno { font-size: 11px; border: 1.5px solid #000; padding: 0 4px; border-radius: 3px; vertical-align: middle; }
+.receipt .rnote { font-size: 10.5px; font-style: italic; }
+.receipt .rqr { display: flex; align-items: center; gap: 8px; border-top: 1px dashed #000; margin-top: 4px; padding-top: 4px; font-size: 11px; }
+.receipt .rqr img { width: 96px; height: 96px; flex: none; }
+.receipt .rfoot { text-align: center; font-size: 10.5px; border-top: 1px dashed #000; margin-top: 4px; padding-top: 3px; }
+.receipt.w58 .rhead { font-size: 11px; }
+.receipt.w58 .rhead img { width: 18px; }
+.receipt.w58 .rhead .rtag { font-size: 9.5px; }
+.receipt.w58 .rshop, .receipt.w58 .rfoot, .receipt.w58 .rnote { font-size: 9.5px; }
+.receipt.w58 .rname { font-size: 21px; }
+.receipt.w58 .rkh { font-size: 24px; }
+.receipt.w58 .rdon { font-size: 14px; }
+.receipt.w58 .rmeta { font-size: 10px; }
+.receipt.w58 .rlines .tot td { font-size: 14px; }
+.receipt.w58 .rqr img { width: 80px; height: 80px; }
 #print-area { display: none; }
 @media print {
   body > *:not(#print-area) { display: none !important; }
