@@ -238,3 +238,4 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .callout.green { background: #f0fdf4; color: #166534; }
 #qr-reader { width: 100%; border-radius: 14px; overflow: hidden; background: #000; min-height: 240px; }
 #qr-reader video { width: 100% !important; }
+.field-row > .field + .field { margin-top: 0; }

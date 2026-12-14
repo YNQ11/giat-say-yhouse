@@ -57,7 +57,7 @@ function go(view) {
   S.view = view;
   $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   $$('.view').forEach((v) => (v.hidden = v.id !== 'v-' + view));
-  ({ nhan: renderNhan, don: renderDon, khach: renderKhach, gia: renderGia, caidat: renderCaiDat })[view]();
+  ({ nhan: renderNhan, don: renderDon, khach: renderKhach, bc: renderBaoCao, gia: renderGia, caidat: renderCaiDat })[view]();
   window.scrollTo(0, 0);
 }
 
@@ -79,6 +79,7 @@ async function loadOrders() {
     S.orders = d.donHang; S.ov = d.tongQuan;
     renderStats();
     if (S.view === 'don') renderDonList();
+    if (S.view === 'bc') drawBaoCao();
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -721,4 +722,99 @@ function renderCaiDat() {
   }).catch(() => {}));
   $('#copy-url').addEventListener('click', () => { navigator.clipboard?.writeText($('#cust-url').value).then(() => toast('Đã chép link'), () => $('#cust-url').select()); });
   $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_pin'); S.pin = ''; location.reload(); });
+}
+
+/* ================== DOANH THU ================== */
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function renderBaoCao() {
+  const now = new Date();
+  if (!S.bc) S.bc = { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now), preset: 'thang' };
+  $('#v-bc').innerHTML = `
+    <div class="card">
+      <h2>Thống kê doanh thu</h2>
+      <div class="field-row mt">
+        <label class="field"><span>Từ ngày</span><input class="inp" type="date" id="bc-from" value="${S.bc.from}"></label>
+        <label class="field"><span>Đến ngày</span><input class="inp" type="date" id="bc-to" value="${S.bc.to}"></label>
+      </div>
+      <div class="chips mt-s" id="bc-pre">
+        <button class="chip" data-p="homnay">Hôm nay</button>
+        <button class="chip" data-p="7ngay">7 ngày qua</button>
+        <button class="chip" data-p="thang">Tháng này</button>
+        <button class="chip" data-p="thangtruoc">Tháng trước</button>
+      </div>
+    </div>
+    <div id="bc-body"></div>`;
+  const set = (f, t, p) => { S.bc = { from: ymd(f), to: ymd(t), preset: p }; $('#bc-from').value = S.bc.from; $('#bc-to').value = S.bc.to; drawBaoCao(); };
+  $$('#bc-pre .chip').forEach((c) => c.addEventListener('click', () => {
+    const n = new Date(), p = c.dataset.p;
+    if (p === 'homnay') set(n, n, p);
+    if (p === '7ngay') set(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6), n, p);
+    if (p === 'thang') set(new Date(n.getFullYear(), n.getMonth(), 1), n, p);
+    if (p === 'thangtruoc') set(new Date(n.getFullYear(), n.getMonth() - 1, 1), new Date(n.getFullYear(), n.getMonth(), 0), p);
+  }));
+  ['#bc-from', '#bc-to'].forEach((id) => $(id).addEventListener('change', () => { S.bc = { from: $('#bc-from').value, to: $('#bc-to').value, preset: '' }; drawBaoCao(); }));
+  drawBaoCao();
+}
+
+function drawBaoCao() {
+  const box = $('#bc-body'); if (!box) return;
+  $$('#bc-pre .chip').forEach((c) => c.classList.toggle('on', c.dataset.p === S.bc.preset));
+  let { from, to } = S.bc;
+  if (!from || !to) { box.innerHTML = ''; return; }
+  if (from > to) [from, to] = [to, from];
+  const days = [];
+  for (let d = new Date(from + 'T00:00:00'); ymd(d) <= to; d.setDate(d.getDate() + 1)) { days.push(ymd(d)); if (days.length > 400) break; }
+  const map = {}; days.forEach((d) => (map[d] = { tien: 0, don: 0 }));
+  let tong = 0, soDon = 0, kg = 0, giam = 0, no = 0, tv = 0, vl = 0, moi = 0;
+  S.orders.forEach((o) => {
+    if (o.trangThai === 'da_huy') return;
+    const nd = String(o.taoLuc).slice(0, 10);
+    if (nd >= from && nd <= to) moi++;
+    const d = String(o.thanhToanLuc || '').slice(0, 10);
+    if (!d || d < from || d > to) return;
+    map[d].tien += o.thanhTien; map[d].don++;
+    tong += o.thanhTien; soDon++; giam += o.giamGia;
+    if (o.no) no += o.thanhTien;
+    if (o.loaiKhach === 'thanhvien') tv += o.thanhTien; else vl += o.thanhTien;
+    o.chiTiet.forEach((l) => { if (l.donVi === 'kg') kg += l.soLuong; });
+  });
+  const vals = days.map((d) => map[d].tien);
+  const max = Math.max(...vals, 1);
+  const best = days.reduce((a, d) => (map[d].tien > (map[a] || { tien: -1 }).tien ? d : a), days[0]);
+  const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+  // biểu đồ cột SVG
+  const W = Math.max(320, days.length * 34), H = 220, padL = 8, padB = 34, padT = 26, bw = Math.min(26, (W - padL * 2) / days.length * 0.7);
+  const step = (W - padL * 2) / days.length;
+  const short = (n) => n >= 1e6 ? (Math.round(n / 1e5) / 10 + 'tr').replace('.', ',') : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
+  const bars = days.map((d, i) => {
+    const v = map[d].tien, h = v ? Math.max(3, (H - padB - padT) * v / max) : 0;
+    const x = padL + i * step + (step - bw) / 2, y = H - padB - h;
+    return `<g><title>${dm(d)}: ${money(v)} · ${map[d].don} đơn</title>
+      <rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${d === best && v ? 'var(--pri-d)' : 'var(--pri)'}"></rect>
+      ${v ? `<text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">${short(v)}</text>` : ''}
+      <text x="${x + bw / 2}" y="${H - padB + 16}" text-anchor="middle" font-size="10.5" fill="#64748b">${dm(d)}</text></g>`;
+  }).join('');
+  const avg = days.length ? Math.round(tong / days.length) : 0;
+  box.innerHTML = `
+    <div class="card" style="background:var(--pri);color:#fff">
+      <div class="small" style="opacity:.85">Tổng doanh thu ${from === to ? 'ngày ' + dm(from) : `từ ${dm(from)} đến ${dm(to)}/${to.slice(0, 4)}`}</div>
+      <div style="font-size:32px;font-weight:800;margin-top:2px" class="num">${money(tong)}</div>
+      <div class="small" style="opacity:.9">${soDon} đơn đã tính tiền · ${num(kg)} kg · trung bình ${money(avg)}/ngày</div>
+    </div>
+    <div class="stats" style="margin-top:12px">
+      <div class="stat"><b>${money(tv)}</b><span>Từ thành viên</span></div>
+      <div class="stat"><b>${money(vl)}</b><span>Từ khách vãng lai</span></div>
+      <div class="stat"><b>${money(giam)}</b><span>Đã giảm (ưu đãi)</span></div>
+      <div class="stat"><b style="color:${no ? 'var(--err)' : 'inherit'}">${money(no)}</b><span>Trong đó còn nợ</span></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Doanh thu theo ngày</h3>${tong ? `<span class="tiny">Cao nhất: ${dm(best)} · ${money(map[best].tien)}</span>` : ''}</div>
+      ${tong ? `<div style="overflow-x:auto;margin-top:10px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;min-width:100%">
+        <line x1="0" y1="${H - padB}" x2="${W}" y2="${H - padB}" stroke="#e2e8f0"></line>${bars}</svg></div>`
+        : '<div class="empty">Chưa có doanh thu trong khoảng thời gian này.</div>'}
+      <p class="hint">Doanh thu tính theo ngày bấm "Thanh toán" (cân & in phiếu). ${moi} đơn được nhận trong khoảng này.</p>
+    </div>
+    ${tong ? `<div class="card"><h3>Chi tiết từng ngày</h3><table class="money-table mt-s">
+      ${days.filter((d) => map[d].don).reverse().map((d) => `<tr><td>${dm(d)} <span class="tiny">· ${map[d].don} đơn</span></td><td>${money(map[d].tien)}</td></tr>`).join('')}
+      <tr class="total"><td>Tổng</td><td>${money(tong)}</td></tr></table></div>` : ''}`;
 }
