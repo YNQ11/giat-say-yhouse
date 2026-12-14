@@ -21,6 +21,8 @@ const money = (n) => String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g
 const num = (n) => String(Math.round((+n || 0) * 100) / 100).replace('.', ',');
 const parseNum = (v) => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(x) ? 0 : x; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Bỏ dấu để tìm kiếm: "Hòa" = "hoa", "Đức" = "duc" */
+const normVN = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
 const maskPhone = (p) => (p ? '••••' + String(p).slice(-3) : '');
 
 function fmtTime(iso, withYear) {

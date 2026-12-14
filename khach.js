@@ -11,6 +11,8 @@ document.addEventListener('DOMContentLoaded', () => {
     busy($('button', f), async () => {
       const d = await api('kh_dangnhap', { sdt: f.sdt.value, matKhau: f.mk.value });
       setToken(d.token); await load(); toast('Chào ' + d.thanhVien.hoTen + '!', 'ok');
+      if (d.thanhVien.mkMacDinh) askChangePw(f.mk.value); // tài khoản tiệm tạo tại quầy: nhắc đổi mật khẩu ban đầu
+      f.mk.value = '';
     }).catch(() => {});
   });
   $('#f-up').addEventListener('submit', (e) => {
@@ -24,14 +26,55 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#refresh-btn').addEventListener('click', () => load(true).catch(() => {}));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K.token && K.me) load().catch(() => {}); });
 
-  if (K.token) load().catch(showAuth); else showAuth();
-  api('public_info').then((d) => { $('#auth-shop').textContent = d.cuaHang.tenTiem; }).catch(() => {});
+  // Mở app: hiện ngay thẻ & đơn lần trước (lưu trên máy), đồng thời tải bản mới
+  const c = K.token ? readCache() : null;
+  if (c) { applyInfo(c); showMain(); go(K.view); }
+  if (K.token) load().catch(() => { if ($('#main').hidden) showAuth(); }); else showAuth();
 });
 
-function setToken(t) { K.token = t; localStorage.setItem('yh_token', t); }
-function showAuth() { $('#main').hidden = true; $('#auth').hidden = false; }
+function setToken(t) {
+  const c = K.token ? readCache() : null; // đổi mật khẩu → phiên mới: giữ bản lưu cho phiên mới
+  K.token = t; localStorage.setItem('yh_token', t);
+  if (c) saveCache(c);
+}
+let shopAsked = false;
+function showAuth() {
+  $('#main').hidden = true; $('#auth').hidden = false;
+  if (!shopAsked) { shopAsked = true; api('public_info').then((d) => { $('#auth-shop').textContent = d.cuaHang.tenTiem; }).catch(() => {}); }
+}
+function showMain() {
+  $('#auth').hidden = true; $('#main').hidden = false;
+  $('#shop-name').innerHTML = `${esc(K.shop.tenTiem)}<small>Thành viên · ${esc(K.me.maKH)}</small>`;
+}
+/* Bản lưu trên máy của lần tải gần nhất (chỉ dữ liệu của chính khách này, gắn với phiên đăng nhập) */
+const CACHE_KEY = 'yh_kh_cache_v1';
+function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return c && c.token === K.token ? c.d : null; } catch (e) { return null; } }
+function saveCache(d) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ token: K.token, d })); } catch (e) { /* bỏ qua */ } }
 
 function applyInfo(d) { K.me = d.thanhVien; K.orders = d.donHang; K.shop = d.cuaHang; K.services = d.bangGia; K.promos = d.khuyenMai || []; markNav(); }
+
+/* ---------- Nhắc đổi mật khẩu ban đầu (6 số cuối SĐT – dễ đoán) ---------- */
+function askChangePw(oldPw) {
+  const body = openSheet(`
+    <h2>🔒 Đổi mật khẩu</h2>
+    <p class="small">Bạn đang dùng <b>mật khẩu ban đầu</b> (6 số cuối số điện thoại) – người khác dễ đoán được. Hãy đặt mật khẩu mới để bảo vệ tài khoản và điểm tích lũy của bạn.</p>
+    ${oldPw ? '' : '<label class="field mt"><span>Mật khẩu hiện tại <em>(6 số cuối SĐT)</em></span><input class="inp" id="cp-old" type="password" inputmode="numeric" autocomplete="current-password"></label>'}
+    <label class="field mt"><span>Mật khẩu mới <em>(ít nhất 6 ký tự)</em></span><input class="inp" id="cp-new" type="password" autocomplete="new-password" minlength="6"></label>
+    <label class="field"><span>Nhập lại mật khẩu mới</span><input class="inp" id="cp-new2" type="password" autocomplete="new-password" minlength="6"></label>
+    <button class="btn pri block lg mt" id="cp-save" data-busy="Đang đổi…">Đổi mật khẩu</button>
+    <button class="btn ghost block mt-s" id="cp-later">Để sau</button>`, { sticky: true });
+  setTimeout(() => { const f = $(oldPw ? '#cp-new' : '#cp-old', body); if (f) f.focus(); }, 80);
+  $('#cp-later', body).addEventListener('click', closeSheet);
+  $('#cp-save', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const moi = $('#cp-new', body).value;
+    if (moi.length < 6) throw new Error('Mật khẩu mới cần ít nhất 6 ký tự');
+    if (moi !== $('#cp-new2', body).value) throw new Error('Hai lần nhập mật khẩu mới chưa giống nhau');
+    const d = await api('kh_doimatkhau', { token: K.token, matKhauCu: oldPw || $('#cp-old', body).value, matKhauMoi: moi });
+    setToken(d.token); K.me.mkMacDinh = false;
+    closeSheet(); toast('Đã đổi mật khẩu. Lần sau đăng nhập bằng mật khẩu mới nhé!', 'ok');
+    go(K.view);
+  }).catch(() => {}));
+}
 
 /* ---------- Khuyến mãi: đánh dấu đã xem (lưu trên máy của khách) ---------- */
 const seenKey = () => 'yh_km_seen_' + (K.me ? K.me.maKH : '');
@@ -67,13 +110,14 @@ function promoBlock() {
 async function load(showToast) {
   try {
     const d = await api('kh_thongtin', { token: K.token });
-    applyInfo(d);
-    $('#auth').hidden = true; $('#main').hidden = false;
-    $('#shop-name').innerHTML = `${esc(K.shop.tenTiem)}<small>Thành viên · ${esc(K.me.maKH)}</small>`;
-    go(K.view);
+    const same = !$('#main').hidden && JSON.stringify(readCache()) === JSON.stringify(d);
+    saveCache(d);
+    if (!same) { // có thay đổi mới vẽ lại (không làm mất chữ khách đang gõ)
+      applyInfo(d); showMain(); go(K.view);
+    }
     if (showToast) toast('Đã cập nhật');
   } catch (e) {
-    if (/đăng nhập/i.test(e.message)) { localStorage.removeItem('yh_token'); K.token = ''; showAuth(); }
+    if (/đăng nhập/i.test(e.message)) { localStorage.removeItem('yh_token'); localStorage.removeItem(CACHE_KEY); K.token = ''; showAuth(); }
     else toast(e.message, 'err');
     throw e;
   }
@@ -99,6 +143,7 @@ function renderThe() {
     : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
   const gift = s.loaiUuDai === 'phantram' ? `giảm ${s.giaTriUuDai}%` : `tặng ${num(s.giaTriUuDai)}kg`;
   $('#v-the').innerHTML = `
+    ${m.mkMacDinh ? `<div class="callout amber mt mk-banner"><span class="grow small">🔒 Bạn đang dùng <b>mật khẩu ban đầu</b> (6 số cuối SĐT). Đổi mật khẩu để bảo vệ tài khoản.</span><button class="btn sm" id="mk-doi">Đổi ngay</button></div>` : ''}
     <div class="member-card mt">
       <div class="row between"><div class="row" style="gap:8px"><img src="logo-badge.png" alt="" style="width:32px;height:32px"><div class="small" style="opacity:.9">${esc(s.tenTiem)}</div></div><span class="badge" style="background:rgba(255,255,255,.18);color:#fff">THÀNH VIÊN</span></div>
       <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(m.hoTen)}</div>
@@ -137,6 +182,7 @@ function renderThe() {
         </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
     </div>`;
   bindNhan($('#v-the'));
+  const mk = $('#mk-doi'); if (mk) mk.addEventListener('click', () => askChangePw(''));
   const ks = $('#km-seen'); if (ks) ks.addEventListener('click', () => { markSeen(K.promos.map((p) => p.id)); renderThe(); });
   const qrEl = $('#qr');
   if (window.QRCode) new QRCode(qrEl, { text: 'YHOUSE:' + m.maKH, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
@@ -233,7 +279,7 @@ function renderTk() {
   });
   $('#p-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const d = await api('kh_doimatkhau', { token: K.token, matKhauCu: $('#p-old').value, matKhauMoi: $('#p-new').value });
-    setToken(d.token); $('#p-old').value = ''; $('#p-new').value = ''; toast('Đã đổi mật khẩu', 'ok');
+    setToken(d.token); K.me.mkMacDinh = false; $('#p-old').value = ''; $('#p-new').value = ''; toast('Đã đổi mật khẩu', 'ok');
   }).catch(() => {}));
-  $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_token'); location.reload(); });
+  $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_token'); localStorage.removeItem(CACHE_KEY); location.reload(); });
 }

@@ -282,11 +282,36 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .nav button { position: relative; }
 .nav-dot { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--err, #dc2626); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 
+/* Ảnh đồ khách (app quầy) */
+.req { font-style: normal; font-size: 11px; font-weight: 700; color: var(--err, #dc2626); background: #fef2f2; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+/* ô chọn file ẩn nhưng vẫn trong trang, để bấm nhãn mở camera chắc chắn trên iPhone */
+.file-vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.ph-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ph { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #f1f5f9; }
+.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(15, 23, 42, .7); color: #fff; font-size: 13px; cursor: pointer; }
+.ph.add { border: 2px dashed var(--pri); background: var(--pri-l); color: var(--pri-d); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-size: 13px; }
+.ph.add span { font-size: 28px; line-height: 1; }
+.ph.add.loading, .ph-add-btn.loading { opacity: .6; pointer-events: none; }
+.ph-add-btn { position: relative; }
+.ph.view { cursor: zoom-in; }
+.ph.view.big { grid-column: 1 / -1; aspect-ratio: auto; cursor: zoom-out; }
+.ph.view.big img { height: auto; object-fit: contain; }
+.qr-big { background: #fff; border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; display: inline-grid; place-items: center; }
+.qr-big img, .qr-big canvas { display: block; }
+.mk-banner { display: flex; gap: 10px; align-items: center; }
+
 /* ============ MÁY TÍNH (màn hình rộng ≥ 1024px) ============
    Thanh tab dọc bên trái, nội dung trải rộng, chia cột để đỡ cuộn.
    Điện thoại / máy tính bảng dọc không bị ảnh hưởng. Không đụng CSS in phiếu thu. */
 .desk-only { display: none; }
 .split-l, .col { min-width: 0; }
+/* Ô tìm khách 1 bước + Sửa khách của đơn (bộ nhando-1buoc) */
+.kp-res .kp-vl { background: #f8fafc; border-radius: 10px; border-top: 1px dashed var(--line); }
+.kp-res .kp-vl:hover { background: #eef2f6; }
+.sk { border: 1.5px dashed var(--pri); border-radius: 12px; padding: 12px; background: #fff; }
+.kh-co details summary { cursor: pointer; color: var(--ink2); }
+
 @media screen and (min-width: 1024px) {
   .desk-only { display: inline; }
   .mobile-only { display: none; }

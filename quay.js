@@ -4,10 +4,71 @@ const S = {
   shop: null, services: [], ov: null,
   orders: [], filter: 'dang_giat', q: '',
   view: 'nhan',
-  nhan: { loai: 'thanhvien', member: null, results: [], showReg: false },
+  nhan: null,
   khachTab: 'tv', members: null, walkins: null, memberQ: ''
 };
-const nv = (action, data = {}) => api(action, Object.assign({ pin: S.pin }, data));
+/* Thao tác chỉ đọc. Mọi thao tác khác (ghi) xong thì tải lại danh sách thành viên ở nền (tích lũy, nợ thay đổi). */
+const READ_ACTIONS = new Set(['nv_dangnhap', 'nv_khoidong', 'nv_tongquan', 'nv_timkhach', 'nv_dsthanhvien', 'nv_khach', 'nv_vanglai', 'nv_timlaydo', 'nv_donhang', 'nv_xemdon', 'nv_xemanh', 'nv_km_ds']);
+const nv = (action, data = {}) => api(action, Object.assign({ pin: S.pin }, data)).then((d) => { if (!READ_ACTIONS.has(action)) membersStale(); return d; });
+
+/* ---------- Tốc độ: dùng ngay dữ liệu đã tải trên máy, máy chủ cập nhật lại sau ----------
+   - Mở app: hiện ngay dữ liệu lần trước (lưu trên máy quầy), đồng thời tải mới bằng 1 lần gọi (nv_khoidong).
+   - Tìm thành viên / tìm khách lấy đồ: tìm ngay trên danh sách đã tải; không thấy mới hỏi máy chủ.
+   - Mở đơn / thành viên: hiện ngay bản đã có, bản mới từ máy chủ về thì cập nhật (nếu nhân viên chưa thao tác). */
+const BOOT_KEY = 'yh_quay_cache_v1';
+function saveBoot(d) { try { localStorage.setItem(BOOT_KEY, JSON.stringify(d)); } catch (e) { /* bộ nhớ máy đầy: bỏ qua */ } }
+function readBoot() { try { return JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); } catch (e) { return null; } }
+function applyBoot(d, fresh) {
+  S.shop = d.cuaHang; S.services = d.bangGia; S.ov = d.tongQuan;
+  if (d.donHang) S.orders = d.donHang;
+  if (d.thanhVien) { S.members = d.thanhVien; S.membersAt = fresh ? Date.now() : 0; }
+}
+let memTimer = null;
+function membersStale() { clearTimeout(memTimer); memTimer = setTimeout(() => loadMembers().catch(() => {}), 1200); }
+async function loadMembers() {
+  const list = await nv('nv_dsthanhvien');
+  S.members = list; S.membersAt = Date.now();
+  if (S.view === 'khach' && S.khachTab === 'tv') drawMembers();
+  return list;
+}
+/* Danh sách đã tải quá 3 phút (khách có thể vừa tự đăng ký trên app): tải lại ở nền */
+function ensureFreshMembers() { if (!S.membersAt || Date.now() - S.membersAt > 180000) loadMembers().catch(() => {}); }
+function matchMemberLocal(m, q) { // giống matchMember_ ở máy chủ
+  const raw = String(q || '').trim(); if (!raw) return false;
+  if (m.maKH === raw.toUpperCase().replace(/^YHOUSE:/, '').trim()) return true;
+  const d = raw.replace(/\D/g, ''); const name = normVN(raw.replace(/[\d\-.,]+/g, ' ')).replace(/\s+/g, ' ').trim();
+  if (!name && !d) return false;
+  return (!name || normVN(m.hoTen).includes(name)) && (!d || (d.length >= 3 && String(m.sdt).includes(d)));
+}
+const findMembersLocal = (q) => (S.members || []).filter((m) => matchMemberLocal(m, q)).slice(0, 20);
+function matchWalkinLocal(o, q) { // giống matchWalkin_ ở máy chủ
+  const raw = String(q || '').trim(); const d = raw.replace(/\D/g, '');
+  const name = normVN(raw.replace(/[\d\-.,#]+/g, ' ')).replace(/\s+/g, ' ').trim();
+  if (!name && d.length < 3) return false;
+  const cuoi = o.sdtCuoi || String(o.sdt || '').slice(-3);
+  const nameOk = !name || normVN(o.tenKhach).includes(name);
+  const digitOk = !d || (d.length >= 3 && ((o.sdt && o.sdt.includes(d)) || (cuoi && (d === cuoi || (d.length > 3 && d.slice(-3) === cuoi)))));
+  return nameOk && digitOk;
+}
+function findWalkinsLocal(q) {
+  const groups = new Map();
+  S.orders.forEach((o) => {
+    if (o.loaiKhach !== 'vanglai' || !(o.trangThai === 'dang_giat' || o.trangThai === 'cho_lay' || o.no) || !matchWalkinLocal(o, q)) return;
+    const cuoi = o.sdtCuoi || String(o.sdt || '').slice(-3); const key = normVN(o.tenKhach) + '|' + cuoi;
+    if (!groups.has(key)) groups.set(key, { tenKhach: o.tenKhach, sdtCuoi: cuoi, donHang: [] });
+    groups.get(key).donHang.push(o);
+  });
+  const vl = [...groups.values()].slice(0, 20); vl.forEach((g) => g.donHang.sort((a, b) => a.maDon - b.maDon));
+  return vl;
+}
+const memberLocal = (maKH) => (maKH && S.members ? S.members.find((m) => m.maKH === maKH) || null : null);
+const tvKey = (m) => (m ? [m.soLanTichLuy, m.duocUuDai, m.choCong, m.soLanDaDoi, m.hoTen, m.sdt, m.email].join('|') : '');
+/* Nhân viên đã bấm / gõ gì trong khung chưa – có rồi thì không vẽ lại khung khi dữ liệu mới về */
+function watchDirty(el) {
+  el._dirty = false;
+  if (el._watch) return; el._watch = true;
+  ['input', 'change', 'click'].forEach((ev) => el.addEventListener(ev, () => { el._dirty = true; }, true));
+}
 const svcById = (id) => S.services.find((s) => s.id === id);
 const activeSvcs = () => S.services.filter((s) => s.dangBan);
 /* Tích lũy chỉ cộng khi khách ĐÃ NHẬN ĐỒ. m.choCong = số đơn đã tính tiền, chờ khách lấy (sẽ cộng khi giao). */
@@ -47,23 +108,45 @@ document.addEventListener('DOMContentLoaded', () => {
   // Kéo cửa sổ qua lại mốc máy tính/điện thoại: vẽ lại tab đang chia cột (không đụng tab đang nhập liệu)
   const onWide = () => { if (S.shop && !$('#main').hidden && !sheetOpen() && (S.view === 'don' || S.view === 'khach')) go(S.view); };
   if (WIDE.addEventListener) WIDE.addEventListener('change', onWide); else if (WIDE.addListener) WIDE.addListener(onWide);
-  if (S.pin) enter().catch(() => showLogin()); else showLogin();
+  const boot = S.pin ? readBoot() : null;
+  if (boot && boot.cuaHang) { // mở app: hiện ngay dữ liệu lần trước, tải mới ở nền
+    applyBoot(boot, false);
+    $('#login').hidden = true; $('#main').hidden = false;
+    renderHeader(); renderStats(); go(S.view);
+  }
+  if (S.pin) enter().catch((e) => { if (/PIN/i.test(e.message) || $('#main').hidden) showLogin(); else toast(e.message, 'err'); }); else showLogin();
 });
 
 function showLogin() { $('#main').hidden = true; $('#login').hidden = false; setTimeout(() => $('#pin').focus(), 50); }
 
+/* Tải dữ liệu mở app: 1 lần gọi (trước đây 2 lần nối tiếp: đăng nhập rồi mới tải đơn) */
+async function fetchBoot() {
+  try { return await nv('nv_khoidong'); } catch (e) {
+    if (!/Không có chức năng/.test(e.message)) throw e;
+    const a = await nv('nv_dangnhap'); const b = await nv('nv_donhang'); // máy chủ chưa cập nhật bản mới
+    return { cuaHang: a.cuaHang, bangGia: a.bangGia, tongQuan: b.tongQuan, donHang: b.donHang };
+  }
+}
+
 async function enter() {
-  try {
-    const d = await nv('nv_dangnhap');
-    localStorage.setItem('yh_pin', S.pin);
-    S.shop = d.cuaHang; S.services = d.bangGia; S.ov = d.tongQuan;
-    $('#login').hidden = true; $('#main').hidden = false;
-    renderHeader(); renderStats(); go(S.view);
-    loadOrders();
-  } catch (e) {
-    if (/PIN/i.test(e.message)) { localStorage.removeItem('yh_pin'); }
+  let d;
+  try { d = await fetchBoot(); } catch (e) {
+    if (/PIN/i.test(e.message)) { localStorage.removeItem('yh_pin'); localStorage.removeItem(BOOT_KEY); }
     throw e;
   }
+  localStorage.setItem('yh_pin', S.pin);
+  const first = $('#main').hidden;
+  applyBoot(d, true); saveBoot(d);
+  $('#login').hidden = true; $('#main').hidden = false;
+  renderHeader(); renderStats();
+  if (first) go(S.view); else refreshView();
+}
+
+/* Dữ liệu mới về: vẽ lại phần danh sách đang xem, không đụng ô đang nhập (Nhận đồ, Bảng giá, Cài đặt) */
+function refreshView() {
+  if (S.view === 'don') renderDonList();
+  else if (S.view === 'khach' && S.khachTab === 'tv') drawMembers();
+  else if (S.view === 'bc') drawBaoCao();
 }
 
 function renderHeader() {
@@ -91,11 +174,10 @@ function go(view) {
 
 async function refreshAll(showToast) {
   try {
-    const d = await nv('nv_dangnhap');
-    S.shop = d.cuaHang; S.services = d.bangGia; S.ov = d.tongQuan;
+    const d = await fetchBoot();
+    applyBoot(d, true); saveBoot(d);
     renderHeader(); renderStats();
-    await loadOrders();
-    S.members = null; S.walkins = null;
+    S.walkins = null;
     if (S.view !== 'nhan') go(S.view);
     if (showToast) toast('Đã cập nhật dữ liệu mới nhất');
   } catch (e) { toast(e.message, 'err'); }
@@ -123,20 +205,25 @@ function syncOrders(list) {
   if (S.view === 'don') renderDonList();
 }
 
-/* ================== NHẬN ĐỒ ================== */
+/* ================== NHẬN ĐỒ ==================
+   Quy trình 1 bước (bộ nhando-1buoc): hỏi khách tên + 3 số cuối SĐT, gõ vào 1 ô
+   → thành viên khớp hiện kèm huy hiệu "Thành viên"; dòng cuối là chính tên + 3 số vừa gõ kèm huy hiệu "Vãng lai".
+   Bấm 1 dòng là chọn xong khách. Thành viên có app thì quét QR; khách muốn đăng ký thì bấm Đăng ký.
+   Khách đọc sai tên: chấp nhận, lúc khách đến lấy đồ nhân viên hỏi lại rồi bấm ✏️ Sửa khách trên đơn.
+   Sau đó: chụp ảnh đồ khách (bắt buộc; không chụp được thì ghi lý do) → Tạo đơn, ghi số đơn lên băng keo */
+const newNhan = () => ({ mode: 'tim', member: null, results: [], q: '', vl: { ten: '', sdt: '', email: '' }, reg: null, photos: [], skip: false, lyDo: '' });
+const APP_KHACH = () => (window.APP_KHACH_URL || location.href.replace(/[^/]*([?#].*)?$/, ''));
+const ANH_TOI_DA = 3;
+const LY_DO = ['Camera điện thoại bị lỗi', 'Máy tính không có camera', 'Khách vội, không kịp chụp'];
+
 function renderNhan() {
-  const n = S.nhan;
-  if (n.loai === 'vanglai') return renderVangLai();
+  if (!S.nhan) S.nhan = newNhan();
   $('#v-nhan').innerHTML = `${pickupBar()}
     <div class="cols2">
     <div class="col">
     <div class="card">
-      <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2></div>
-      <div class="seg" id="loai-seg">
-        <button type="button" data-loai="thanhvien" class="${n.loai === 'thanhvien' ? 'on' : ''}">⭐ Thành viên</button>
-        <button type="button" data-loai="vanglai" class="${n.loai === 'vanglai' ? 'on' : ''}">🚶 Khách vãng lai</button>
-      </div>
-      <div id="kh-box" class="mt"></div>
+      <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2><a href="#" class="small" id="qr-app">📱 QR app thành viên</a></div>
+      <div id="kh-box"></div>
     </div>
     </div>
     <div class="col">
@@ -148,10 +235,13 @@ function renderNhan() {
       <label class="field"><span>Ghi chú <em>(đồ ố, rách sẵn, giặt riêng, để quên đồ trong túi…)</em></span>
         <textarea class="inp" id="nh-note" rows="2" placeholder="VD: 1 áo trắng giặt riêng, áo sơ mi ố cổ"></textarea></label>
     </div>
+    <div class="card">
+      <div class="card-h"><h2><span class="step">3</span>Ảnh đồ khách <em class="req">bắt buộc</em></h2><span class="tiny" id="ph-count"></span></div>
+      <div id="ph-box"></div>
+    </div>
     <button class="btn pri block lg mt" id="nh-tao" data-busy="Đang tạo đơn…">Tạo đơn nhận đồ</button>
     </div>
     </div>`;
-  $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
   const pad = (x) => String(x).padStart(2, '0');
   const toLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const at = (addDay, h) => { const d = new Date(); d.setDate(d.getDate() + addDay); d.setHours(h, 0, 0, 0); return d; };
@@ -172,112 +262,304 @@ function renderNhan() {
   $$('#hen-chips .chip')[def].classList.add('on');
   $('#nh-hen').addEventListener('input', () => $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')));
   $('#nh-tao').addEventListener('click', (e) => busy(e.currentTarget, taoDon).catch(() => {}));
+  $('#qr-app').addEventListener('click', (e) => { e.preventDefault(); showAppQR(); });
   bindPickup();
   renderKhBox();
+  renderPhotos();
+}
+
+/* Tách "Lan 567" → tên "Lan", số "567" (để điền sẵn khi chuyển sang đăng ký / vãng lai) */
+function splitQ(q) {
+  const raw = String(q || '').trim();
+  if (/^YHOUSE:/i.test(raw)) return { ten: '', so: '' };
+  return { ten: raw.replace(/[\d\-.,#]+/g, ' ').replace(/\s+/g, ' ').trim(), so: raw.replace(/\D/g, '') };
+}
+
+const avatarOf = (name) => esc((name || '?').trim().split(' ').pop()[0] || '?');
+/* "chị lan" → "Chị Lan" (chỉ viết hoa chữ đầu mỗi từ, không đổi phần còn lại) */
+const titleCase = (t) => String(t || '').split(' ').map((w) => (w ? w[0].toLocaleUpperCase('vi') + w.slice(1) : w)).join(' ');
+/* Ô tìm → khách vãng lai: cần có tên và 3 số cuối (hoặc cả SĐT 9–11 số) */
+function walkinFromQ(q) {
+  const g = splitQ(q); if (!g.ten) return null;
+  if (!(g.so.length === 3 || (g.so.length >= 9 && g.so.length <= 11))) return null;
+  return { ten: titleCase(g.ten), so: g.so };
+}
+const soHien = (so) => (String(so || '').length === 3 ? '••••' + so : so);
+
+/* Ô tìm khách 1 bước – dùng ở Nhận đồ và Sửa khách của đơn.
+   Gõ "tên + 3 số cuối": thành viên khớp hiện trước (huy hiệu Thành viên), dòng cuối là tên + 3 số vừa gõ (huy hiệu Vãng lai).
+   opts: { q, onInput(v), onMember(m), onWalkin({ ten, so }) } */
+function khachPicker(wrap, opts) {
+  const N = S.shop.soLanTichLuy;
+  wrap.innerHTML = `
+    <div class="row">
+      <input class="inp grow kp-q" placeholder="Tên + 3 số cuối SĐT (VD: Lan 567)" autocomplete="off" value="${esc(opts.q || '')}">
+      <button class="icon-btn kp-scan" title="Quét mã QR thành viên" aria-label="Quét mã QR thành viên">📷</button>
+    </div>
+    <ul class="list kp-res"></ul>`;
+  const q = $('.kp-q', wrap); const res = $('.kp-res', wrap);
+  let members = []; let loading = false; let err = ''; let seq = 0; let vl = null;
+  const pickVl = () => { if (vl) opts.onWalkin(vl); };
+  const draw = () => {
+    if (!res.isConnected) return;
+    const v = q.value.trim();
+    if (v.length < 2) { res.innerHTML = ''; vl = null; return; }
+    const isQR = /^YHOUSE:/i.test(v);
+    vl = isQR ? null : walkinFromQ(v);
+    let html = members.map((m, i) => `
+      <li class="item kp-tv" data-i="${i}">
+        <div class="avatar">${avatarOf(m.hoTen)}</div>
+        <div class="grow"><b>${esc(m.hoTen)}</b> <span class="badge b-teal">⭐ Thành viên</span><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}</div></div>
+        <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${tlNum(m)}/${N}`}</div>
+      </li>`).join('');
+    if (loading) html += '<li class="empty small"><span class="spin"></span> Đang tìm thêm thành viên…</li>';
+    if (err) html += `<li class="empty small">${esc(err)}</li>`;
+    if (vl) {
+      html += `
+      <li class="item kp-vl" data-vl="1">
+        <div class="avatar" style="background:#e2e8f0;color:var(--ink2)">${avatarOf(vl.ten)}</div>
+        <div class="grow"><b>${esc(vl.ten)}</b> <span class="badge b-gray">🚶 Vãng lai</span><div class="small muted">${esc(soHien(vl.so))} · ${members.length ? 'không phải các thành viên trên' : 'chưa là thành viên, không tích điểm'}</div></div>
+        <div class="r small muted">Chọn ›</div>
+      </li>`;
+    } else if (isQR) {
+      if (!members.length && !loading) html += '<li class="empty">Không tìm thấy thành viên với mã này. Hỏi khách tên + 3 số cuối.</li>';
+    } else if (!loading) {
+      html += `<li class="empty small">${members.length ? 'Không phải các thành viên trên? ' : 'Chưa thấy thành viên nào. '}Gõ đủ <b>tên + 3 số cuối</b> (VD: Lan 567) để nhận khách vãng lai.</li>`;
+    }
+    res.innerHTML = html;
+    $$('.kp-tv', res).forEach((li) => li.addEventListener('click', () => opts.onMember(members[+li.dataset.i])));
+    const r = $('.kp-vl', res); if (r) r.addEventListener('click', pickVl);
+    if (isQR && members.length === 1 && !loading) opts.onMember(members[0]); // quét mã: chọn luôn
+  };
+  const search = debounce(async () => {
+    const v = q.value.trim(); const my = ++seq; err = '';
+    if (v.length < 2) { members = []; loading = false; draw(); return; }
+    if (S.members) { // tìm ngay trên danh sách đã tải
+      ensureFreshMembers();
+      const loc = findMembersLocal(v);
+      if (loc.length) { members = loc; loading = false; draw(); return; }
+    }
+    members = []; loading = true; draw(); // dòng Vãng lai hiện ngay, máy chủ tìm thêm thành viên (vừa tự đăng ký trên app…)
+    try { const r = await nv('nv_timkhach', { q: v }); if (my !== seq) return; members = r; }
+    catch (e) { if (my !== seq) return; members = []; err = e.message; }
+    loading = false; draw();
+  }, 200);
+  q.addEventListener('input', () => { if (opts.onInput) opts.onInput(q.value.trim()); search(); });
+  q.addEventListener('keydown', (e) => { // Enter: chỉ có 1 lựa chọn thì chọn luôn
+    if (e.key !== 'Enter') return; e.preventDefault();
+    if (members.length === 1 && !vl) opts.onMember(members[0]); else if (!members.length && vl && !loading) pickVl();
+  });
+  $('.kp-scan', wrap).addEventListener('click', () => scanQR((text) => { q.value = text; if (opts.onInput) opts.onInput(text); search(); }));
+  if (q.value.trim().length >= 2) search();
+  return { input: q };
 }
 
 function renderKhBox() {
-  const n = S.nhan; const box = $('#kh-box');
-  if (n.loai === 'vanglai') {
-    box.innerHTML = `
-      <label class="field"><span>Tên khách</span><input class="inp" id="vl-ten" placeholder="VD: Chị Hoa" autocomplete="off"></label>
-      <div class="field-row mt">
-        <label class="field"><span>SĐT <em>(nên có)</em></span><input class="inp" id="vl-sdt" inputmode="tel" placeholder="09xx xxx xxx"></label>
-        <label class="field"><span>Email <em>(để báo đồ xong)</em></span><input class="inp" id="vl-email" type="email" placeholder="khong bat buoc"></label>
-      </div>
-      <p class="hint">Khách vãng lai không được tích lũy ưu đãi. Có SĐT thì sau này chuyển thành thành viên được, các đơn cũ tự gắn vào.</p>`;
-    return;
-  }
+  const n = S.nhan; const box = $('#kh-box'); if (!box) return;
+  const N = S.shop.soLanTichLuy;
+  // Đã chọn thành viên (tìm thấy hoặc vừa đăng ký)
   if (n.member) {
-    const m = n.member; const N = S.shop.soLanTichLuy;
+    const m = n.member;
     box.innerHTML = `
       <div class="row" style="background:var(--pri-l);border-radius:12px;padding:12px">
-        <div class="avatar" style="background:#fff">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
+        <div class="avatar" style="background:#fff">${avatarOf(m.hoTen)}</div>
         <div class="grow">
           <b>${esc(m.hoTen)}</b> <span class="badge b-teal">${esc(m.maKH)}</span><br>
           <span class="small muted">${esc(m.sdt)} ${m.email ? '· ' + esc(m.email) : '· chưa có email'}</span>
           <div class="small mt-s">${m.duocUuDai ? '🎁 <b style="color:var(--warn)">Đơn này được ưu đãi!</b>' : `Tích lũy: <b>${tlNum(m)}/${N}</b> lần${tlCho(m)}`}</div>
         </div>
         <button class="btn sm" id="tv-doi">Đổi</button>
-      </div>`;
-    $('#tv-doi').addEventListener('click', () => { n.member = null; renderKhBox(); });
+      </div>
+      ${n.reg ? `<div class="callout green mt-s">✅ Đã đăng ký thành viên <b>${esc(m.maKH)}</b>.
+          Khách đăng nhập app bằng <b>SĐT ${esc(m.sdt)}</b>, mật khẩu ban đầu <b>${esc(n.reg.matKhau)}</b> (6 số cuối SĐT) – app sẽ nhắc khách đổi.${n.reg.donDaGan ? ` Đã gắn ${n.reg.donDaGan} đơn vãng lai cũ.` : ''}</div>
+        <button class="btn soft block mt-s" id="reg-qr">📱 Cho khách quét QR để vào app</button>` : ''}`;
+    $('#tv-doi').addEventListener('click', () => { n.member = null; n.reg = null; n.mode = 'tim'; renderKhBox(); });
+    const rq = $('#reg-qr'); if (rq) rq.addEventListener('click', () => showAppQR(m, n.reg.matKhau));
     return;
   }
-  box.innerHTML = `
-    <button class="btn pri block lg" id="tv-scan2">📷 Quét mã QR của khách</button>
-    <div class="tiny center mt-s">hoặc khách không mang điện thoại: tìm theo tên + 3 số cuối</div>
-    <div class="row mt-s">
-      <input class="inp grow" id="tv-q" placeholder="Tên, SĐT, hoặc tên + 3 số cuối (VD: Lan 567)" autocomplete="off">
-      <button class="icon-btn" id="tv-scan" title="Quét mã QR của khách" aria-label="Quét mã">📷</button>
-    </div>
-    <ul class="list" id="tv-res"></ul>
-    <button class="btn ghost sm mt-s" id="tv-reg-toggle">＋ Đăng ký thành viên mới cho khách</button>
-    <div id="tv-reg" ${n.showReg ? '' : 'hidden'} class="callout mt-s" style="background:#f8fafc;color:inherit">
-      <label class="field"><span>Họ tên</span><input class="inp" id="rg-ten"></label>
+  // Khách vãng lai: chọn dòng "Vãng lai" (tên + 3 số vừa gõ)
+  if (n.mode === 'vanglai') {
+    box.innerHTML = `
+      <div class="row" style="background:#f1f5f9;border-radius:12px;padding:12px">
+        <div class="avatar" style="background:#fff;color:var(--ink2)">${avatarOf(n.vl.ten)}</div>
+        <div class="grow"><b>${esc(n.vl.ten)}</b> <span class="badge b-gray">🚶 Vãng lai</span><br>
+          <span class="small muted">${esc(soHien(n.vl.sdt))}${n.vl.email ? ' · ' + esc(n.vl.email) : ''}</span></div>
+        <button class="btn sm" id="vl-doi">Đổi</button>
+      </div>
+      ${n.vl.showEmail || n.vl.email ? `<label class="field mt-s"><span>Email <em>(không bắt buộc – để báo đồ xong)</em></span><input class="inp" id="vl-email" type="email" value="${esc(n.vl.email)}"></label>`
+        : '<a href="#" class="small" id="vl-addmail" style="display:inline-block;margin-top:8px">＋ Thêm email để báo đồ xong</a>'}
+      <p class="hint">Khách vãng lai không tích điểm. Khách đọc sai tên cũng không sao: lúc lấy đồ tìm theo <b>3 số cuối</b>, hỏi lại rồi bấm <b>✏️ Sửa khách</b> trên đơn.</p>`;
+    $('#vl-doi').addEventListener('click', () => { n.mode = 'tim'; renderKhBox(); });
+    const em = $('#vl-email'); if (em) em.addEventListener('input', (e) => { n.vl.email = e.target.value; });
+    const am = $('#vl-addmail'); if (am) am.addEventListener('click', (e) => { e.preventDefault(); n.vl.showEmail = true; renderKhBox(); setTimeout(() => { const f = $('#vl-email'); if (f) f.focus(); }, 30); });
+    return;
+  }
+  // Đăng ký thành viên nhanh tại quầy
+  if (n.mode === 'dangky') {
+    const g = splitQ(n.q);
+    box.innerHTML = `
+      <div class="row between"><b>＋ Đăng ký thành viên mới</b><button class="btn ghost sm" id="rg-back">← Tìm thành viên</button></div>
+      <label class="field mt"><span>Họ tên</span><input class="inp" id="rg-ten" value="${esc(titleCase(g.ten))}" autocomplete="off"></label>
       <div class="field-row mt">
-        <label class="field"><span>SĐT</span><input class="inp" id="rg-sdt" inputmode="tel"></label>
+        <label class="field"><span>SĐT</span><input class="inp" id="rg-sdt" inputmode="tel" value="${esc(g.so.length >= 9 ? g.so : '')}" autocomplete="off"></label>
         <label class="field"><span>Email <em>(để báo đồ xong)</em></span><input class="inp" id="rg-email" type="email"></label>
       </div>
-      <p class="hint">Mật khẩu đăng nhập app thành viên ban đầu = 6 số cuối SĐT. Khách tự đổi sau.</p>
-      <button class="btn pri block mt-s" id="rg-btn" data-busy="Đang tạo…">Tạo thành viên & chọn</button>
+      <p class="hint">Mật khẩu đăng nhập app ban đầu = 6 số cuối SĐT. Khách đăng nhập lần đầu sẽ được nhắc đổi mật khẩu.</p>
+      <button class="btn pri block mt-s" id="rg-btn" data-busy="Đang tạo…">Tạo thành viên & dùng cho đơn này</button>`;
+    $('#rg-back').addEventListener('click', () => { n.mode = 'tim'; renderKhBox(); });
+    setTimeout(() => { const f = $(g.ten ? '#rg-sdt' : '#rg-ten'); if (f) f.focus(); }, 50);
+    $('#rg-btn').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+      const sdt = $('#rg-sdt').value;
+      try {
+        const d = await nv('nv_taothanhvien', { hoTen: $('#rg-ten').value, sdt, email: $('#rg-email').value });
+        n.member = d.thanhVien; n.reg = { matKhau: d.matKhauMacDinh, donDaGan: d.donDaGan }; n.mode = 'tim'; S.members = null; S.walkins = null;
+        toast(`Đã tạo thành viên ${d.thanhVien.maKH}`, 'ok');
+        renderKhBox();
+      } catch (err) {
+        if (/đã là thành viên/i.test(err.message)) { // SĐT đã đăng ký: chuyển sang tìm để chọn luôn
+          n.mode = 'tim'; n.q = sdt.replace(/\D/g, ''); renderKhBox();
+          throw new Error(err.message + ' – đã tìm sẵn bên dưới, bấm để chọn.');
+        }
+        throw err;
+      }
+    }).catch(() => {}));
+    return;
+  }
+  // Ô tìm 1 bước: tên + 3 số cuối → thành viên (huy hiệu Thành viên) hoặc dòng Vãng lai
+  box.innerHTML = `
+    <p class="small muted" style="margin:0 0 8px">Hỏi khách: <b>"Cho em xin tên và 3 số cuối điện thoại"</b> (thành viên có app thì bấm 📷 quét mã).</p>
+    <div id="kp"></div>
+    <div class="row mt-s" style="gap:8px">
+      <span class="small muted grow">Chưa là thành viên? Mời khách đăng ký để theo dõi đồ giặt, tích điểm.</span>
+      <button class="btn soft sm" id="go-reg">⭐ Đăng ký</button>
     </div>`;
-  const q = $('#tv-q');
-  const doSearch = debounce(async () => {
-    const v = q.value.trim(); const res = $('#tv-res');
-    if (v.length < 2) { res.innerHTML = ''; return; }
-    res.innerHTML = '<li class="empty">Đang tìm…</li>';
-    try { n.results = await nv('nv_timkhach', { q: v }); renderResults(); }
-    catch (e) { res.innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
-  }, 350);
-  q.addEventListener('input', doSearch);
-  const onScan = () => scanQR((text) => { q.value = text; doSearch(); });
-  $('#tv-scan').addEventListener('click', onScan);
-  $('#tv-scan2').addEventListener('click', onScan);
-  $('#tv-reg-toggle').addEventListener('click', () => { n.showReg = !n.showReg; $('#tv-reg').hidden = !n.showReg; if (n.showReg) $('#rg-ten').focus(); });
-  $('#rg-btn').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const d = await nv('nv_taothanhvien', { hoTen: $('#rg-ten').value, sdt: $('#rg-sdt').value, email: $('#rg-email').value });
-    n.member = d.thanhVien; n.showReg = false; S.members = null;
-    toast(`Đã tạo thành viên ${d.thanhVien.maKH}. Mật khẩu app: ${d.matKhauMacDinh}` + (d.donDaGan ? ` · gắn ${d.donDaGan} đơn cũ` : ''), 'ok');
-    renderKhBox();
-  }).catch(() => {}));
+  khachPicker($('#kp'), {
+    q: n.q,
+    onInput: (v) => { n.q = v; },
+    onMember: (m) => { n.member = m; n.reg = null; renderKhBox(); },
+    onWalkin: (vl) => { n.mode = 'vanglai'; n.vl = { ten: vl.ten, sdt: vl.so, email: n.vl.email || '' }; renderKhBox(); }
+  });
+  $('#go-reg').addEventListener('click', () => { n.mode = 'dangky'; renderKhBox(); });
 }
 
-function renderResults() {
-  const n = S.nhan; const res = $('#tv-res'); const N = S.shop.soLanTichLuy;
-  if (!n.results.length) { res.innerHTML = '<li class="empty">Không tìm thấy thành viên. Kiểm tra lại, hoặc đăng ký mới / chọn khách vãng lai.</li>'; return; }
-  res.innerHTML = n.results.map((m, i) => `
-    <li class="item" data-i="${i}">
-      <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
-      <div class="grow"><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}</div></div>
-      <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${tlNum(m)}/${N}`}</div>
-    </li>`).join('');
-  $$('#tv-res .item').forEach((li) => li.addEventListener('click', () => { n.member = n.results[+li.dataset.i]; renderKhBox(); }));
-  if (n.results.length === 1 && /^YHOUSE:/i.test($('#tv-q').value)) { n.member = n.results[0]; renderKhBox(); }
+/* Mã QR dẫn tới app thành viên – khách quét bằng camera điện thoại */
+function showAppQR(m, mk) {
+  const url = APP_KHACH();
+  const body = openSheet(`
+    <div class="center">
+      <h2>📱 App thành viên ${esc(S.shop.tenTiem)}</h2>
+      <p class="small muted">Khách mở camera điện thoại, quét mã này để vào app.</p>
+      <div class="qr-big mt"><div id="app-qr"></div></div>
+      <div class="tiny mt-s" style="word-break:break-all">${esc(url)}</div>
+      ${m ? `<div class="callout mt" style="text-align:left">Đăng nhập bằng <b>SĐT ${esc(m.sdt)}</b><br>Mật khẩu ban đầu: <b style="font-size:20px;letter-spacing:2px">${esc(mk)}</b> <span class="small">(6 số cuối SĐT)</span><br><span class="small">Lần đầu đăng nhập, app sẽ nhắc khách đổi mật khẩu.</span></div>`
+        : `<p class="small mt">Khách đã đăng ký tại quầy: đăng nhập bằng <b>SĐT</b> và mật khẩu ban đầu là <b>6 số cuối SĐT</b> (app sẽ nhắc đổi).</p>`}
+      <button class="btn pri block lg mt" id="qr-ok">Xong</button>
+    </div>`);
+  $('#qr-ok', body).addEventListener('click', closeSheet);
+  const el = $('#app-qr', body);
+  if (window.QRCode) new QRCode(el, { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+  else el.innerHTML = `<div class="small" style="padding:20px">Không tải được thư viện tạo mã QR.<br>Đọc cho khách địa chỉ: <b>${esc(url)}</b></div>`;
+}
+
+/* --- Ảnh đồ khách: chụp bằng camera điện thoại, nén trước khi gửi (~200KB/ảnh) --- */
+const PH_MAX_SIDE = 1280; const PH_TARGET = 200 * 1024;
+const b64Bytes = (dataUrl) => Math.floor((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Không đọc được ảnh này. Chụp lại giúp.')); };
+    img.src = url;
+  });
+}
+async function compressPhoto(file) {
+  if (!/^image\//.test(file.type || 'image/')) throw new Error('Chỉ nhận file ảnh');
+  const img = await loadImage(file);
+  let w = img.naturalWidth || img.width; let h = img.naturalHeight || img.height;
+  if (!w || !h) throw new Error('Ảnh bị lỗi. Chụp lại giúp.');
+  let scale = Math.min(1, PH_MAX_SIDE / Math.max(w, h));
+  let out = '';
+  for (let pass = 0; pass < 4; pass++) {
+    const cw = Math.max(1, Math.round(w * scale)); const ch = Math.max(1, Math.round(h * scale));
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(img, 0, 0, cw, ch);
+    for (const q of [0.72, 0.6, 0.5, 0.4]) {
+      out = c.toDataURL('image/jpeg', q);
+      if (b64Bytes(out) <= PH_TARGET) return out;
+    }
+    scale *= 0.75;
+  }
+  if (!/^data:image\/jpeg/.test(out)) throw new Error('Trình duyệt không nén được ảnh');
+  return out;
+}
+
+function renderPhotos() {
+  const n = S.nhan; const box = $('#ph-box'); if (!box) return;
+  const full = n.photos.length >= ANH_TOI_DA;
+  $('#ph-count').textContent = `${n.photos.length}/${ANH_TOI_DA} ảnh`;
+  box.innerHTML = `
+    <div class="ph-grid">${n.photos.map((p, i) => `<div class="ph"><img src="${p}" alt="Ảnh ${i + 1}"><button class="ph-x" data-i="${i}" aria-label="Xóa ảnh">✕</button></div>`).join('')}
+      ${full ? '' : `<label class="ph add" id="ph-add"><input type="file" accept="image/*" capture="environment" id="ph-file" class="file-vh"><span>📷</span><b>${n.photos.length ? 'Chụp thêm' : 'Chụp ảnh'}</b></label>`}
+    </div>
+    <p class="hint">Chụp túi/đồ của khách (mở túi cho thấy đồ bên trong, đồ ố/rách nếu có). Tối đa ${ANH_TOI_DA} ảnh, tự xóa 30 ngày sau khi khách nhận đồ.</p>
+    ${n.photos.length ? '' : `
+      <label class="check mt-s"><input type="checkbox" id="ph-skip" ${n.skip ? 'checked' : ''}><span class="small">Không chụp được ảnh (camera lỗi, máy tính không có camera…)</span></label>
+      <div id="ph-why" ${n.skip ? '' : 'hidden'} class="mt-s">
+        <div class="chips">${LY_DO.map((t) => `<button type="button" class="chip ${n.lyDo === t ? 'on' : ''}" data-ly="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+        <input class="inp mt-s" id="ph-lydo" placeholder="Lý do không chụp ảnh (bắt buộc)" value="${esc(n.lyDo)}">
+      </div>`}`;
+  $$('.ph-x', box).forEach((b) => b.addEventListener('click', () => { n.photos.splice(+b.dataset.i, 1); renderPhotos(); }));
+  const file = $('#ph-file', box);
+  if (file) file.addEventListener('change', async () => {
+    const files = Array.from(file.files || []).slice(0, ANH_TOI_DA - n.photos.length);
+    if (!files.length) return;
+    const add = $('#ph-add', box); if (add) add.classList.add('loading');
+    try {
+      for (const f of files) n.photos.push(await compressPhoto(f));
+      n.skip = false; n.lyDo = '';
+    } catch (e) { toast(e.message, 'err'); }
+    renderPhotos();
+  });
+  const sk = $('#ph-skip', box);
+  if (sk) sk.addEventListener('change', () => { n.skip = sk.checked; $('#ph-why', box).hidden = !n.skip; if (n.skip) $('#ph-lydo', box).focus(); });
+  const ly = $('#ph-lydo', box);
+  if (ly) ly.addEventListener('input', () => { n.lyDo = ly.value; $$('#ph-why .chip', box).forEach((c) => c.classList.toggle('on', c.dataset.ly === ly.value)); });
+  $$('#ph-why .chip', box).forEach((c) => c.addEventListener('click', () => { n.lyDo = c.dataset.ly; ly.value = n.lyDo; $$('#ph-why .chip', box).forEach((x) => x.classList.toggle('on', x === c)); }));
 }
 
 async function taoDon() {
   const n = S.nhan;
   const hen = $('#nh-hen').value;
-  const data = { loaiKhach: n.loai, henLay: hen ? hen + ':00+07:00' : '', ghiChu: $('#nh-note').value };
-  if (n.loai === 'thanhvien') {
-    if (!n.member) throw new Error('Chưa chọn thành viên – hoặc chuyển sang "Khách vãng lai"');
-    data.maKH = n.member.maKH;
+  const data = { henLay: hen ? hen + ':00+07:00' : '', ghiChu: $('#nh-note').value };
+  if (n.member) { data.loaiKhach = 'thanhvien'; data.maKH = n.member.maKH; }
+  else if (n.mode === 'vanglai') {
+    const ten = n.vl.ten.trim(); const so = n.vl.sdt.replace(/\D/g, '');
+    if (!ten || !(so.length === 3 || (so.length >= 9 && so.length <= 11))) { n.mode = 'tim'; renderKhBox(); throw new Error('Gõ tên + 3 số cuối SĐT của khách rồi chọn lại'); }
+    Object.assign(data, { loaiKhach: 'vanglai', tenKhach: ten, sdt: so, email: n.vl.email.trim() });
   } else {
-    data.tenKhach = $('#vl-ten').value; data.sdt = $('#vl-sdt').value; data.email = $('#vl-email').value;
+    const f = $('#kh-box .kp-q'); if (f) f.focus();
+    throw new Error('Chưa chọn khách: gõ tên + 3 số cuối rồi bấm chọn thành viên hoặc dòng Vãng lai');
   }
+  if (n.photos.length) data.anh = n.photos;
+  else if (n.skip && n.lyDo.trim()) data.anhBoQua = n.lyDo.trim();
+  else if (n.skip) { const f = $('#ph-lydo'); if (f) f.focus(); throw new Error('Ghi lý do không chụp được ảnh'); }
+  else throw new Error('Chụp ít nhất 1 ảnh đồ khách (hoặc tích "Không chụp được ảnh" và ghi lý do)');
+  if (data.anh) $('#nh-tao').innerHTML = '<span class="spin"></span>Đang gửi ảnh & tạo đơn…';
   const o = await nv('nv_taodon', data);
   upsertOrder(o);
   if (S.ov) { S.ov.dangGiat++; S.ov.donHomNay++; renderStats(); }
+  if (o.loaiKhach === 'vanglai') S.walkins = null;
   const body = openSheet(`
     <div class="center">
-      <div class="muted">Đã tạo đơn</div>
+      <div class="muted">Đã tạo đơn${o.soAnh ? ` · ${o.soAnh} ảnh` : ' · không có ảnh'}</div>
       <div class="bignum mt-s">#${o.maDon}</div>
       <div class="muted mt-s">Ghi lên băng keo giấy dán túi đồ:</div>
-      <div class="tape">${o.maDon}${o.tenKhach ? ' – ' + esc(o.tenKhach) : ''}</div>
+      <div class="tape">${o.maDon} – ${esc(o.tenKhach)}${o.loaiKhach === 'vanglai' ? ' ' + esc(o.sdtCuoi) : ''}</div>
       ${o.henLay ? `<p class="mt">Hẹn khách lấy: <b>${fmtTime(o.henLay)}</b></p>` : ''}
+      ${o.loaiKhach === 'vanglai' ? `<p class="small muted">Khách đến lấy: tìm "<b>${esc(o.tenKhach)} ${esc(o.sdtCuoi)}</b>" ở thanh Khách đến lấy đồ.</p>` : ''}
       <button class="btn pri block lg mt" id="ok-next">Xong – nhận đơn tiếp</button>
     </div>`, { sticky: true });
-  $('#ok-next', body).addEventListener('click', () => { closeSheet(); S.nhan = { loai: 'thanhvien', member: null, results: [], showReg: false }; renderNhan(); });
+  $('#ok-next', body).addEventListener('click', () => { closeSheet(); S.nhan = newNhan(); renderNhan(); });
 }
 
 /* Quét QR bằng camera */
@@ -293,10 +575,10 @@ function scanQR(onText) {
   }).catch(() => { $('#qr-reader').innerHTML = '<div class="empty" style="color:#fff">Không mở được camera. Hãy cho phép quyền camera, hoặc nhập tên + số điện thoại.</div>'; });
 }
 
-/* ================== GIAO ĐỒ: khách thành viên đến lấy đồ ================== */
+/* ================== GIAO ĐỒ: khách đến lấy đồ (thành viên hoặc vãng lai) ================== */
 const pickupBar = () => `
     <div class="pickup">
-      <div class="grow"><b>📤 Khách đến lấy đồ?</b><div class="small muted">Quét mã thành viên để giao đồ</div></div>
+      <div class="grow"><b>📤 Khách đến lấy đồ?</b><div class="small muted">Quét mã thành viên, hoặc 🔎 tìm tên + 3 số cuối (cả khách vãng lai)</div></div>
       <button class="btn ok" data-pickup="scan">📷 Quét mã</button>
       <button class="icon-btn" data-pickup="find" title="Tìm theo tên + 3 số cuối" aria-label="Tìm khách lấy đồ">🔎</button>
     </div>`;
@@ -319,18 +601,28 @@ function openGiaoDo(text) {
   const doSearch = debounce(async () => {
     const v = q.value.trim(); const res = $('#gd-res', body);
     if (v.length < 2) { res.innerHTML = ''; return; }
-    res.innerHTML = '<li class="empty">Đang tìm…</li>';
     try {
-      const list = await nv('nv_timkhach', { q: v });
+      let r = S.members ? { thanhVien: findMembersLocal(v), vangLai: findWalkinsLocal(v) } : null; // tìm ngay trên máy
+      if (!r || (!r.thanhVien.length && !r.vangLai.length)) {
+        res.innerHTML = '<li class="empty">Đang tìm…</li>';
+        r = await nv('nv_timlaydo', { q: v });
+      } else ensureFreshMembers();
       if (q.value.trim() !== v) return;
-      res.innerHTML = list.length ? list.map((m, i) => `
+      const list = r.thanhVien; const vl = r.vangLai;
+      const st = (g) => { const c = g.donHang.filter((o) => o.trangThai === 'cho_lay').length; const d = g.donHang.filter((o) => o.trangThai === 'dang_giat').length; return [c ? c + ' đơn chờ lấy' : '', d ? d + ' đang giặt' : '', g.donHang.some((o) => o.no) ? 'đang nợ' : ''].filter(Boolean).join(' · '); };
+      res.innerHTML = (list.length || vl.length) ? list.map((m, i) => `
         <li class="item" data-i="${i}">
-          <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
-          <div class="grow"><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}</div></div>
-        </li>`).join('') : '<li class="empty">Không tìm thấy thành viên. Khách vãng lai: tìm số đơn ở tab Đơn hàng.</li>';
-      $$('#gd-res .item', body).forEach((li) => li.addEventListener('click', () => loadGiaoDo(body, list[+li.dataset.i].maKH)));
+          <div class="avatar">${avatarOf(m.hoTen)}</div>
+          <div class="grow"><b>${esc(m.hoTen)}</b> <span class="badge b-teal">TV</span><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}</div></div>
+        </li>`).join('') + vl.map((g, i) => `
+        <li class="item" data-v="${i}">
+          <div class="avatar" style="background:#f1f5f9;color:var(--ink2)">${avatarOf(g.tenKhach)}</div>
+          <div class="grow"><b>${esc(g.tenKhach || 'Khách vãng lai')}</b> <span class="badge b-gray">Vãng lai</span><div class="small muted">••••${esc(g.sdtCuoi)} · đơn ${g.donHang.map((o) => '#' + o.maDon).join(', ')} · ${st(g)}</div></div>
+        </li>`).join('') : '<li class="empty">Không tìm thấy thành viên hay đơn vãng lai nào còn ở tiệm. Thử tìm số đơn ở tab Đơn hàng.</li>';
+      $$('#gd-res .item[data-i]', body).forEach((li) => li.addEventListener('click', () => loadGiaoDo(body, list[+li.dataset.i].maKH)));
+      $$('#gd-res .item[data-v]', body).forEach((li) => li.addEventListener('click', () => { $('#gd-res', body).innerHTML = ''; drawGiaoDo(body, walkinState(vl[+li.dataset.v])); }));
     } catch (e) { res.innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
-  }, 350);
+  }, 200);
   q.addEventListener('input', () => { $('#gd-box', body).innerHTML = ''; doSearch(); });
   const ma = maFromQR(text);
   if (ma) loadGiaoDo(body, ma);
@@ -338,26 +630,53 @@ function openGiaoDo(text) {
   else setTimeout(() => q.focus(), 50);
 }
 
+function giaoState(m, donHang) {
+  const st = {
+    m,
+    cho: donHang.filter((o) => o.trangThai === 'cho_lay').sort((a, b) => a.maDon - b.maDon),
+    dang: donHang.filter((o) => o.trangThai === 'dang_giat'),
+    no: donHang.filter((o) => o.no)
+  };
+  st.sel = new Set(st.cho.map((o) => o.maDon));
+  return st;
+}
+const giaoKey = (st) => JSON.stringify([tvKey(st.m), st.cho.map((o) => [o.maDon, o.thanhTien, o.tichLuy]), st.dang.map((o) => o.maDon), st.no.map((o) => o.maDon)]);
+
 async function loadGiaoDo(body, maKH) {
   const box = $('#gd-box', body); if (!box) return;
   $('#gd-res', body).innerHTML = '';
-  box.innerHTML = '<div class="empty"><span class="spin"></span> Đang tải đơn của khách…</div>';
+  const req = (box._req = (box._req || 0) + 1);
+  // Hiện ngay theo dữ liệu đã tải, máy chủ trả về bản mới thì cập nhật
+  const mLoc = memberLocal(maKH); let shown = null;
+  if (mLoc) { shown = giaoState(mLoc, S.orders.filter((o) => o.maKH === maKH)); drawGiaoDo(body, shown); watchDirty(box); }
+  else box.innerHTML = '<div class="empty"><span class="spin"></span> Đang tải đơn của khách…</div>';
   try {
     const d = await nv('nv_khach', { maKH });
+    if (box._req !== req || !box.isConnected) return;
     syncOrders(d.donHang);
-    const st = {
-      m: d.thanhVien,
-      cho: d.donHang.filter((o) => o.trangThai === 'cho_lay').sort((a, b) => a.maDon - b.maDon),
-      dang: d.donHang.filter((o) => o.trangThai === 'dang_giat'),
-      no: d.donHang.filter((o) => o.no)
-    };
-    st.sel = new Set(st.cho.map((o) => o.maDon));
+    const st = giaoState(d.thanhVien, d.donHang);
+    if (shown && giaoKey(shown) === giaoKey(st)) return;
+    if (shown && box._dirty) { st.sel = new Set(st.cho.map((o) => o.maDon).filter((x) => shown.sel.has(x))); toast('Đơn của khách vừa được cập nhật', ''); }
     drawGiaoDo(body, st);
-  } catch (e) { box.innerHTML = `<div class="empty">${esc(/Không tìm thấy/.test(e.message) ? 'Không tìm thấy thành viên với mã này. Thử tìm theo tên + 3 số cuối.' : e.message)}</div>`; }
+  } catch (e) { if (!shown) box.innerHTML = `<div class="empty">${esc(/Không tìm thấy/.test(e.message) ? 'Không tìm thấy thành viên với mã này. Thử tìm theo tên + 3 số cuối.' : e.message)}</div>`; }
+}
+
+/* Khách vãng lai đến lấy: các đơn tìm theo tên + 3 số cuối */
+function walkinState(g) {
+  const st = {
+    vl: true,
+    m: { hoTen: g.tenKhach || 'Khách vãng lai', maKH: '', sdt: '••••' + g.sdtCuoi, soLanTichLuy: 0 },
+    cho: g.donHang.filter((o) => o.trangThai === 'cho_lay').sort((a, b) => a.maDon - b.maDon),
+    dang: g.donHang.filter((o) => o.trangThai === 'dang_giat'),
+    no: g.donHang.filter((o) => o.no)
+  };
+  st.sel = new Set(st.cho.map((o) => o.maDon));
+  return st;
 }
 
 /* Giao nhiều đơn cùng lúc: tích lũy cộng khi giao, nên đơn sau có thể đủ điều kiện ưu đãi mà lúc tính tiền chưa đủ */
 function giaoGiftHint(st) {
+  if (st.vl) return '';
   const N = S.shop.soLanTichLuy; let count = st.m.soLanTichLuy; const flag = [];
   st.cho.forEach((o) => {
     if (count >= N && o.tichLuy !== 'doi') flag.push(o.maDon);
@@ -376,9 +695,11 @@ function drawGiaoDo(body, st) {
   const lines = (o) => o.chiTiet.map((l) => esc(l.ten) + ' ' + num(l.soLuong) + esc(l.donVi)).join(', ');
   box.innerHTML = `
     <div class="row mt" style="background:var(--pri-l);border-radius:12px;padding:12px">
-      <div class="avatar" style="background:#fff">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
-      <div class="grow"><b>${esc(m.hoTen)}</b> <span class="badge b-teal">${esc(m.maKH)}</span><div class="small muted">${esc(m.sdt)}</div></div>
+      <div class="avatar" style="background:#fff">${avatarOf(m.hoTen)}</div>
+      <div class="grow"><b>${esc(m.hoTen)}</b> ${st.vl ? '<span class="badge b-gray">🚶 Vãng lai</span>' : `<span class="badge b-teal">⭐ ${esc(m.maKH)}</span>`}<div class="small muted">${esc(m.sdt)}</div></div>
+      ${st.vl ? '<button class="btn sm" id="gd-sua" style="flex:none">✏️ Sửa khách</button>' : ''}
     </div>
+    ${st.vl ? '<div class="tiny mt-s">Hỏi lại tên, SĐT của khách. Sai tên hoặc khách là thành viên thì bấm ✏️ Sửa khách trước khi giao.</div>' : ''}
     ${st.cho.length ? `
       <h3 class="mt">Đồ chờ lấy (${st.cho.length} đơn)</h3>
       <ul class="list mt-s">${st.cho.map((o) => `
@@ -394,7 +715,8 @@ function drawGiaoDo(body, st) {
         <button class="btn warn block" id="gd-no" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>Khách lấy đồ nhưng chưa trả tiền (ghi nợ)</button>
       </div>
       <p class="hint">Kiểm tra số đơn trên băng keo dán túi đồ trước khi giao.</p>`
-    : `<div class="callout amber mt">Khách <b>không có đơn nào đang chờ lấy</b>.${st.dang.length ? ` Đang giặt: ${st.dang.map((o) => '#' + o.maDon + (o.henLay ? ' (hẹn ' + fmtTime(o.henLay) + ')' : '')).join(', ')}.` : ''}</div>`}
+    : `<div class="callout amber mt">Khách <b>không có đơn nào đang chờ lấy</b>.${st.dang.length ? ` Đang giặt: ${st.dang.map((o) => '#' + o.maDon + (o.henLay ? ' (hẹn ' + fmtTime(o.henLay) + ')' : '')).join(', ')}.` : ''}</div>
+      ${st.vl && st.dang.length ? `<p class="hint">Giặt xong: mở đơn${st.dang.map((o) => ` <a href="#" data-xem="${o.maDon}">#${o.maDon}</a>`).join(',')} → cân & <b>Thanh toán</b>, rồi giao đồ.</p>` : ''}`}
     ${st.no.length ? `
       <div class="callout red mt">Khách đang nợ <b>${money(debt)}</b> (đơn ${st.no.map((o) => '#' + o.maDon).join(', ')}).</div>
       <button class="btn soft block mt-s" id="gd-trano" data-busy="Đang lưu…">💵 Khách trả hết nợ ${money(debt)}</button>` : ''}
@@ -402,8 +724,18 @@ function drawGiaoDo(body, st) {
   $$('input[data-don]', box).forEach((c) => c.addEventListener('change', () => { const id = +c.dataset.don; if (c.checked) st.sel.add(id); else st.sel.delete(id); drawGiaoDo(body, st); }));
   $$('[data-xem]', box).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openOrder(+a.dataset.xem); }));
   $('#gd-next', box).addEventListener('click', () => scanQR(openGiaoDo));
+  const gs = $('#gd-sua', box);
+  if (gs) gs.addEventListener('click', () => {
+    const ds = []; [...st.cho, ...st.dang, ...st.no].forEach((o) => { if (!ds.some((x) => x.maDon === o.maDon)) ds.push(o); });
+    ds.sort((a, b) => a.maDon - b.maDon);
+    suaKhachUI(box, ds, (d) => {
+      const o1 = d.donHang[0];
+      if (o1.loaiKhach === 'thanhvien') loadGiaoDo(body, o1.maKH);
+      else drawGiaoDo(body, walkinState({ tenKhach: o1.tenKhach, sdtCuoi: o1.sdtCuoi, donHang: d.donHang }));
+    }, () => drawGiaoDo(body, st));
+  });
   const giao = (no) => async () => {
-    const d = await nv('nv_giaodo', { maKH: m.maKH, maDons: selected.map((o) => o.maDon), no });
+    const d = await nv('nv_giaodo', { maKH: st.vl ? '' : m.maKH, maDons: selected.map((o) => o.maDon), no });
     syncOrders(d.giao); applyOv(d.tongQuan);
     reloadDonPanel(d.giao.map((o) => o.maDon));
     const ids = d.giao.map((o) => '#' + o.maDon).join(', ');
@@ -452,12 +784,14 @@ function renderDon() {
 const tenKH = (o) => (o && o.tenKhach) || 'Khách vãng lai';
 
 function filterOrders() {
-  const q = S.q.trim().toLowerCase(); const qd = q.replace(/\D/g, '');
+  const q = normVN(S.q); const qd = q.replace(/\D/g, '');
   return S.orders.filter((o) => {
     if (S.filter === 'no' ? !o.no : (S.filter !== 'all' && o.trangThai !== S.filter)) return false;
     if (!q) return true;
-    if (qd && (String(o.maDon) === qd || (qd.length >= 3 && (o.sdt || '').includes(qd)))) return true;
-    return tenKH(o).toLowerCase().includes(q);
+    if (qd && (String(o.maDon) === qd || (qd.length >= 3 && ((o.sdt || '').includes(qd) || o.sdtCuoi === qd)))) return true;
+    const qn = q.replace(/[\d#]+/g, ' ').trim(); // "Hoa 567": tên + 3 số cuối
+    if (qn && qd.length >= 3 && normVN(tenKH(o)).includes(qn) && (o.sdtCuoi === qd.slice(-3) || (o.sdt || '').includes(qd))) return true;
+    return normVN(tenKH(o)).includes(q);
   });
 }
 
@@ -473,7 +807,7 @@ function renderDonList() {
       <div class="no">#${o.maDon}</div>
       <div class="grow">
         <div class="ellip"><b>${esc(tenKH(o))}</b> <span class="badge ${o.loaiKhach === 'thanhvien' ? 'b-teal' : 'b-gray'}">${o.loaiKhach === 'thanhvien' ? 'TV' : 'Vãng lai'}</span></div>
-        <div class="small muted">${fmtTime(o.taoLuc)} ${o.sdt ? '· ' + maskPhone(o.sdt) : ''}${o.nhanDoBoi === 'khach' ? ' · 🙋 khách tự xác nhận' : ''}</div>
+        <div class="small muted">${fmtTime(o.taoLuc)} ${o.sdt || o.sdtCuoi ? '· ' + maskPhone(o.sdt || o.sdtCuoi) : ''}${o.nhanDoBoi === 'khach' ? ' · 🙋 khách tự xác nhận' : ''}</div>
       </div>
       <div class="r">
         ${statusBadge(o.trangThai)} ${o.no ? '<span class="badge b-red">Nợ</span>' : ''}
@@ -491,12 +825,20 @@ async function openOrder(maDon, edit) {
   if (panel) { body = panel; body.innerHTML = loading; body.scrollTop = 0; S.selDon = maDon; markSel('#don-list', maDon); }
   else body = openSheet(loading, { wide: true });
   const req = (body._req = (body._req || 0) + 1); // bấm nhanh sang đơn khác: bỏ kết quả cũ
+  // Hiện ngay đơn đã có trong danh sách, đồng thời hỏi máy chủ bản mới nhất
+  const cached = S.orders.find((x) => x.maDon === maDon);
+  const tvLoc = cached ? memberLocal(cached.maKH) : null;
+  if (cached) { renderOrder(body, cached, tvLoc, edit); watchDirty(body); }
   try {
     const d = await nv('nv_xemdon', { maDon });
     if (body._req !== req) return;
     upsertOrder(d.don);
-    renderOrder(body, d.don, d.thanhVien, edit);
-  } catch (e) { if (body._req === req) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    if (!cached) return renderOrder(body, d.don, d.thanhVien, edit);
+    const same = JSON.stringify(cached) === JSON.stringify(d.don) && tvKey(tvLoc) === tvKey(d.thanhVien);
+    if (same || !body.isConnected) return;
+    const statusChanged = cached.trangThai !== d.don.trangThai || cached.no !== d.don.no;
+    if (!body._dirty || statusChanged) { renderOrder(body, d.don, d.thanhVien, edit); watchDirty(body); if (statusChanged && body._dirty) toast(`Đơn #${maDon} vừa được cập nhật ở máy khác`); }
+  } catch (e) { if (body._req === req && !cached) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
 function orderHead(o) {
@@ -505,15 +847,112 @@ function orderHead(o) {
       <div><div class="tiny">Đơn</div><div style="font-size:30px;font-weight:800;color:var(--pri-d)">#${o.maDon}</div></div>
       <div class="r">${statusBadge(o.trangThai)} ${o.no ? '<span class="badge b-red">Đang nợ</span>' : ''}</div>
     </div>
-    <div class="callout mt-s" style="background:#f8fafc;color:inherit">
-      <b>${esc(tenKH(o))}</b> ${o.loaiKhach === 'thanhvien' ? `<span class="badge b-teal">${esc(o.maKH)}</span>` : '<span class="badge b-gray">Vãng lai</span>'}
-      <div class="small muted">${o.sdt ? esc(o.sdt) : 'Không có SĐT'} · ${o.email ? esc(o.email) : 'không có email'}</div>
+    <div class="callout mt-s kh-co" style="background:#f8fafc;color:inherit">
+      <div class="row between" style="align-items:flex-start">
+        <div class="grow"><b>${esc(tenKH(o))}</b> ${o.loaiKhach === 'thanhvien' ? `<span class="badge b-teal">⭐ Thành viên ${esc(o.maKH)}</span>` : '<span class="badge b-gray">🚶 Vãng lai</span>'}
+          <div class="small muted">${o.sdt ? esc(o.sdt) : o.sdtCuoi ? '3 số cuối SĐT: ' + esc(o.sdtCuoi) : 'Không có SĐT'} · ${o.email ? esc(o.email) : 'không có email'}</div></div>
+        ${o.trangThai !== 'da_huy' ? '<button class="btn ghost sm" data-suakh style="flex:none">✏️ Sửa khách</button>' : ''}
+      </div>
+      ${o.suaKhach ? `<details class="small mt-s"><summary>Đã sửa khách ${o.suaKhach.split('\n').length} lần</summary>${o.suaKhach.split('\n').map((x) => `<div class="muted">${esc(x)}</div>`).join('')}</details>` : ''}
       <div class="small mt-s">Nhận đồ: ${fmtTime(o.taoLuc, true)}</div>
       ${o.henLay ? `<div class="small">⏰ Hẹn lấy: <b>${fmtTime(o.henLay, true)}</b></div>` : ''}
       ${o.thanhToanLuc ? `<div class="small">Tính tiền: ${fmtTime(o.thanhToanLuc, true)}</div>` : ''}
       ${o.nhanDoLuc ? `<div class="small">Khách nhận đồ: ${fmtTime(o.nhanDoLuc, true)}${o.nhanDoBoi === 'khach' ? ' <span class="badge b-amber">Khách tự xác nhận trên app</span>' : o.nhanDoBoi === 'nhanvien' ? ' <span class="muted">(nhân viên xác nhận)</span>' : ''}</div>` : ''}
       ${o.ghiChu ? `<div class="small mt-s">📝 ${esc(o.ghiChu)}</div>` : ''}
+      <div class="ph-wrap">${photoBlock(o)}</div>
     </div>`;
+}
+
+/* --- Ảnh đồ khách trong chi tiết đơn: xem (tải khi bấm, để đỡ tốn mạng), chụp bổ sung --- */
+function photoBlock(o) {
+  const canAdd = !o.anhXoaLuc && (o.soAnh || 0) < ANH_TOI_DA && (o.trangThai === 'dang_giat' || o.trangThai === 'cho_lay');
+  const add = canAdd ? `<label class="btn ghost sm ph-add-btn"><input type="file" accept="image/*" capture="environment" class="file-vh">📷 ${o.soAnh ? 'Chụp thêm' : o.anhBoQua ? 'Chụp bổ sung' : 'Thêm ảnh đồ khách'}</label>` : '';
+  let info = '';
+  if (o.anhXoaLuc) info = `<span class="small muted">🗑 Ảnh đồ khách đã tự xóa lúc ${fmtTime(o.anhXoaLuc, true)} (30 ngày sau khi khách nhận đồ)</span>`;
+  else if (o.soAnh) info = `<button class="btn soft sm ph-see" data-busy="Đang tải ảnh…">🖼 Xem ${o.soAnh} ảnh đồ khách</button>`;
+  else if (o.anhBoQua) info = `<span class="small" style="color:var(--warn)">⚠️ Không có ảnh – lý do: <b>${esc(o.anhBoQua)}</b></span>`;
+  if (!info && !add) return '';
+  return `<div class="row wrap mt-s" style="gap:8px">${info}${add}</div><div class="ph-view"></div>`;
+}
+function bindPhotoBlock(body, o) {
+  const wrap = $('.ph-wrap', body); if (!wrap) return;
+  const see = $('.ph-see', wrap);
+  if (see) see.addEventListener('click', () => busy(see, async () => {
+    const d = await nv('nv_xemanh', { maDon: o.maDon });
+    const view = $('.ph-view', wrap); if (!view) return;
+    view.innerHTML = (d.anh.length ? `<div class="ph-grid mt-s">${d.anh.map((a, i) => `<div class="ph view"><img src="${a.data}" alt="Ảnh ${i + 1} đơn #${o.maDon}"></div>`).join('')}</div>
+      <div class="tiny mt-s">Chụp lúc nhận đồ ${d.anh[0] ? fmtTime(d.anh[0].luc, true) : ''} · bấm ảnh để phóng to / thu nhỏ</div>` : '')
+      + (d.mat ? `<div class="small muted mt-s">${d.mat} ảnh không còn trên Google Drive (đã bị xóa).</div>` : '');
+    $$('.ph.view', view).forEach((x) => x.addEventListener('click', () => x.classList.toggle('big')));
+    see.hidden = true;
+  }).catch(() => {}));
+  const inp = $('.ph-add-btn input', wrap);
+  if (inp) inp.addEventListener('change', async () => {
+    const files = Array.from(inp.files || []).slice(0, ANH_TOI_DA - (o.soAnh || 0));
+    if (!files.length) return;
+    const lb = inp.parentElement; lb.classList.add('loading'); lb.lastChild.textContent = ' Đang gửi ảnh…';
+    try {
+      const anh = []; for (const f of files) anh.push(await compressPhoto(f));
+      const d = await nv('nv_themanh', { maDon: o.maDon, anh });
+      Object.assign(o, d.don); upsertOrder(d.don);
+      toast(`Đã lưu ${anh.length} ảnh cho đơn #${o.maDon}`, 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    wrap.innerHTML = photoBlock(o); bindPhotoBlock(body, o);
+  });
+}
+
+/* --- Sửa khách của đơn: khách đọc sai tên lúc nhận, hoặc gắn nhầm thành viên ---
+   Hỏi lại khách (tên + 3 số cuối / quét mã) → chọn đúng khách → Lưu. Máy chủ tự chuyển tích lũy / quà ưu đãi theo đơn
+   và ghi lịch sử sửa vào đơn. ds: 1 đơn hoặc cả nhóm đơn vãng lai cùng tên + 3 số. */
+const khLabel = (o) => (o.loaiKhach === 'thanhvien' ? `${o.tenKhach} (${o.maKH})` : `${o.tenKhach || 'Khách vãng lai'} ${soHien(o.sdtCuoi)} – vãng lai`);
+function suaKhachUI(wrap, ds, onDone, onCancel) {
+  const o0 = ds[0];
+  const ids = ds.map((o) => o.maDon);
+  wrap.innerHTML = `
+    <div class="sk">
+      <div class="row between"><b>✏️ Sửa khách ${ds.length > 1 ? `cho ${ds.length} đơn ${ids.map((x) => '#' + x).join(', ')}` : `đơn #${o0.maDon}`}</b><button class="btn ghost sm sk-x">Hủy</button></div>
+      <div class="small muted mt-s">Đang ghi: <b>${esc(khLabel(o0))}</b>. Hỏi lại khách tên + 3 số cuối (hoặc quét mã thành viên), sửa ô dưới rồi chọn đúng khách.</div>
+      <div class="sk-pick mt-s"></div>
+      <div class="sk-ok"></div>
+    </div>`;
+  $('.sk-x', wrap).addEventListener('click', onCancel);
+  const okBox = $('.sk-ok', wrap);
+  const confirmBox = (target, label) => {
+    const vlTarget = target.loaiKhach === 'vanglai';
+    const email0 = vlTarget && o0.loaiKhach === 'vanglai' ? (o0.email || '') : '';
+    const daTinhTien = ds.some((o) => o.trangThai !== 'dang_giat');
+    okBox.innerHTML = `
+      <div class="callout mt-s" style="background:var(--pri-l);color:inherit">
+        <div class="small">Đổi khách: <s class="muted">${esc(khLabel(o0))}</s> → <b>${esc(label)}</b></div>
+        ${vlTarget ? `<label class="field mt-s"><span>Email <em>(không bắt buộc)</em></span><input class="inp sk-email" type="email" value="${esc(email0)}"></label>` : ''}
+        ${daTinhTien ? `<div class="small mt-s">Tích lũy, quà ưu đãi của đơn tự chuyển theo khách mới${target.loaiKhach === 'thanhvien' ? ' (đơn chưa giao: cộng khi giao đồ; đơn đã giao: cộng ngay)' : ''}. Nếu tiền đơn đổi, app sẽ báo sau khi lưu.</div>` : ''}
+        <button class="btn pri block mt-s sk-save" data-busy="Đang lưu…">Lưu khách mới cho ${ds.length > 1 ? ds.length + ' đơn' : 'đơn #' + o0.maDon}</button>
+      </div>`;
+    const sv = $('.sk-save', okBox);
+    sv.addEventListener('click', () => busy(sv, async () => {
+      const em = $('.sk-email', okBox);
+      const d = await nv('nv_suakhachdon', Object.assign({ maDons: ids }, target, vlTarget ? { email: em ? em.value.trim() : '' } : {}));
+      d.donHang.forEach(upsertOrder); applyOv(d.tongQuan); S.walkins = null;
+      if (d.thayDoi.length) toast('Đã sửa khách. ' + d.thayDoi.join(' · '), 'ok'); else toast('Không có gì thay đổi');
+      onDone(d);
+    }).catch(() => {}));
+  };
+  const q0 = o0.loaiKhach === 'vanglai' ? `${o0.tenKhach || ''} ${o0.sdtCuoi || ''}`.trim() : '';
+  const kp = khachPicker($('.sk-pick', wrap), {
+    q: q0,
+    onInput: () => { okBox.innerHTML = ''; },
+    onMember: (m) => confirmBox({ loaiKhach: 'thanhvien', maKH: m.maKH }, `${m.hoTen} (${m.maKH}) – thành viên`),
+    onWalkin: (vl) => confirmBox({ loaiKhach: 'vanglai', tenKhach: vl.ten, sdt: vl.so }, `${vl.ten} ${soHien(vl.so)} – vãng lai`)
+  });
+  setTimeout(() => { if (kp.input.isConnected) { kp.input.focus(); kp.input.select(); } }, 50);
+}
+function bindSuaKhach(body, o) {
+  const b = $('[data-suakh]', body); if (!b) return;
+  b.addEventListener('click', () => {
+    const co = $('.kh-co', body); const keep = co.innerHTML;
+    body._dirty = true; // đang sửa: dữ liệu mới về không vẽ đè
+    suaKhachUI(co, [o], (d) => renderOrder(body, d.donHang[0], d.thanhVien), () => { co.innerHTML = keep; bindPhotoBlock(body, o); bindSuaKhach(body, o); });
+  });
 }
 
 function billTable(o) {
@@ -558,6 +997,8 @@ function renderOrder(body, o, tv, edit) {
     actions += `<button class="btn soft block mt" id="a-in">🖨 In lại phiếu thu</button>`;
   }
   body.innerHTML = orderHead(o) + (o.chiTiet.length ? billTable(o) : '') + actions;
+  bindPhotoBlock(body, o);
+  bindSuaKhach(body, o);
   const on = (id, fn) => { const b = $('#' + id, body); if (b) b.addEventListener('click', (e) => fn(e.currentTarget)); };
   const after = (d, msg) => { upsertOrder(d.don); applyOv(d.tongQuan); toast(msg, 'ok'); renderOrder(body, d.don, tv); };
   on('a-nhan', (b) => busy(b, async () => after(await nv('nv_nhando', { maDon: o.maDon, no: false }), `Đơn #${o.maDon}: khách đã nhận đồ`)).catch(() => {}));
@@ -604,6 +1045,8 @@ function renderCalc(body, o, tv) {
     <div id="sum"></div>
     <button class="btn pri block lg mt" id="pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>
     ${o.trangThai === 'dang_giat' ? '<button class="btn danger sm mt" id="cancel">Hủy đơn</button>' : '<button class="btn ghost sm mt" id="back">← Quay lại</button>'}`;
+  bindPhotoBlock(body, o);
+  bindSuaKhach(body, o);
 
   const lineObjs = () => st.lines.map((l) => { const sv = svcById(l.id); const q = parseNum(l.soLuong); return sv ? { id: sv.id, ten: sv.ten, donVi: sv.donVi, gia: sv.gia, soLuong: q, thanhTien: Math.round(q * sv.gia) } : null; }).filter(Boolean);
 
@@ -657,7 +1100,7 @@ function renderCalc(body, o, tv) {
     const d = await nv('nv_thanhtoan', { maDon: o.maDon, chiTiet, apDungUuDai: st.apply });
     upsertOrder(d.don); applyOv(d.tongQuan);
     renderOrder(body, d.don, d.thanhVien);
-    showReceipt(d.don, d.thanhVien, d.email);
+    showReceipt(d.don, d.thanhVien, d.email === 'khong_co_email' && d.don.loaiKhach === 'vanglai' ? '' : d.email);
   }).catch(() => {}));
   const c = $('#cancel', body);
   if (c) c.addEventListener('click', () => confirmTap(c, 'Bấm lần nữa để hủy đơn #' + o.maDon, () => busy(c, async () => {
@@ -683,7 +1126,7 @@ function receiptHTML(o, tv) {
   const tvien = o.loaiKhach === 'thanhvien' && o.maKH;
   const shopLine = [sh.diaChi ? esc(sh.diaChi) : '', sh.sdtTiem ? '<span style="white-space:nowrap">ĐT ' + esc(sh.sdtTiem) + '</span>' : ''].filter(Boolean).join(' · ');
   const meta = [
-    o.sdt ? 'SĐT ' + maskPhone(o.sdt) : '',
+    o.sdt || o.sdtCuoi ? 'SĐT ' + maskPhone(o.sdt || o.sdtCuoi) : '',
     o.thanhToanLuc ? 'Xong ' + fmtTime(o.thanhToanLuc) : '',
     o.henLay ? 'Hẹn lấy <b>' + fmtTime(o.henLay) + '</b>' : ''
   ].filter(Boolean).join(' · ');
@@ -764,14 +1207,14 @@ async function renderMembers() {
   box.innerHTML = `<div class="row"><input class="inp grow" id="m-q" placeholder="Tìm tên, SĐT, mã thành viên" value="${esc(S.memberQ)}"><button class="btn pri" id="m-add">＋ Thêm</button></div><ul class="list mt-s" id="m-list"><li class="empty"><span class="spin"></span> Đang tải…</li></ul>`;
   $('#m-add').addEventListener('click', () => memberForm());
   $('#m-q').addEventListener('input', debounce((e) => { S.memberQ = e.target.value; drawMembers(); }, 150));
-  try { if (!S.members) S.members = await nv('nv_dsthanhvien'); drawMembers(); }
+  try { if (S.members) { drawMembers(); ensureFreshMembers(); } else { await loadMembers(); drawMembers(); } }
   catch (e) { $('#m-list').innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
 }
 
 function drawMembers() {
   const el = $('#m-list'); if (!el) return;
-  const q = S.memberQ.trim().toLowerCase(); const qd = q.replace(/\D/g, ''); const N = S.shop.soLanTichLuy;
-  const list = (S.members || []).filter((m) => !q || m.hoTen.toLowerCase().includes(q) || m.maKH.toLowerCase() === q || (qd.length >= 3 && m.sdt.includes(qd)));
+  const q = S.memberQ.trim().toLowerCase(); const qd = q.replace(/\D/g, ''); const qn = normVN(q); const N = S.shop.soLanTichLuy;
+  const list = (S.members || []).filter((m) => !q || normVN(m.hoTen).includes(qn) || m.maKH.toLowerCase() === q || (qd.length >= 3 && m.sdt.includes(qd)) || matchMemberLocal(m, q));
   el.innerHTML = list.length ? list.map((m) => `
     <li class="item${isWide() && m.maKH === S.selKH ? ' sel' : ''}" data-id="${esc(m.maKH)}">
       <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
@@ -815,35 +1258,48 @@ async function openMember(maKH) {
   if (panel) { body = panel; body.innerHTML = loading; body.scrollTop = 0; S.selKH = maKH; markSel('#m-list', maKH); }
   else body = openSheet(loading, { wide: true });
   const req = (body._req = (body._req || 0) + 1);
+  // Hiện ngay theo danh sách đã tải (đơn gần đây), máy chủ trả về đủ lịch sử thì cập nhật
+  const mLoc = memberLocal(maKH); let shown = '';
+  if (mLoc) {
+    const loc = { thanhVien: mLoc, donHang: S.orders.filter((o) => o.maKH === maKH).sort((a, b) => b.maDon - a.maDon) };
+    drawMember(body, loc); watchDirty(body); shown = JSON.stringify(loc);
+  }
   try {
     const d = await nv('nv_khach', { maKH });
-    if (body._req !== req) return;
-    const m = d.thanhVien; const N = S.shop.soLanTichLuy;
-    const dots = Array.from({ length: N + 1 }, (_, i) => i < N ? `<span class="dot ${i < m.soLanTichLuy ? 'on' : (i < m.soLanTichLuy + m.choCong ? 'wait' : '')}">${i < m.soLanTichLuy ? '✓' : ''}</span>` : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
-    const debt = d.donHang.filter((o) => o.no).reduce((a, o) => a + o.thanhTien, 0);
-    body.innerHTML = `
-      <div class="row" style="padding-right:36px"><div class="avatar" style="width:52px;height:52px;font-size:20px">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
-        <div class="grow"><h2>${esc(m.hoTen)}</h2><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}<br>${m.email ? esc(m.email) : 'chưa có email'} · tham gia ${fmtTime(m.ngayDangKy, true).split(' ').pop()}</div></div></div>
-      ${m.ghiChu ? `<div class="callout mt">📝 ${esc(m.ghiChu)}</div>` : ''}
-      <div class="card" style="box-shadow:none;border:1.5px solid var(--line)">
-        <div class="row between"><b>Tích lũy ưu đãi</b><span class="small muted">Đã đổi quà ${m.soLanDaDoi} lần</span></div>
-        <div class="dots mt-s">${dots}</div>
-        <div class="small mt-s">${m.duocUuDai ? '🎁 <b>Đơn kế tiếp được ưu đãi.</b>' : `${tlNum(m)}/${N} lần – còn ${N - tlNum(m)} lần nữa.`}${m.choCong ? ` <b>+${m.choCong}</b> lần sẽ cộng khi khách nhận đồ (đơn đã tính tiền, chưa lấy).` : ''} <span class="muted">${esc(rewardText(S.shop))}. Chỉ tính đơn khách đã nhận đồ.</span></div>
-      </div>
-      ${debt ? `<div class="callout red mt">Đang nợ <b>${money(debt)}</b></div>` : ''}
-      <div class="row between mt"><h3>Lịch sử giặt (${d.donHang.length})</h3><button class="btn sm" id="m-edit">✏️ Sửa thông tin</button></div>
-      <ul class="list mt-s">${d.donHang.length ? d.donHang.map((o) => `
-        <li class="item" data-id="${o.maDon}"><div class="no">#${o.maDon}</div>
-          <div class="grow small">${fmtTime(o.taoLuc, true)}<div class="muted ellip">${o.chiTiet.map((l) => esc(l.ten) + ' ' + num(l.soLuong) + l.donVi).join(', ') || 'Chưa cân'}${o.uuDai ? ' · 🎁' : ''}</div></div>
-          <div class="r">${statusBadge(o.trangThai)}${o.no ? ' <span class="badge b-red">Nợ</span>' : ''}<div class="small num mt-s">${o.thanhTien ? money(o.thanhTien) : ''}</div></div></li>`).join('') : '<li class="empty">Chưa có đơn.</li>'}</ul>`;
-    $('#m-edit', body).addEventListener('click', () => memberForm(m));
-    $$('.item', body).forEach((li) => li.addEventListener('click', () => openOrder(+li.dataset.id)));
-  } catch (e) { if (body._req === req) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    if (body._req !== req || !body.isConnected) return;
+    syncOrders(d.donHang);
+    if (shown && (shown === JSON.stringify(d) || body._dirty)) return;
+    drawMember(body, d);
+  } catch (e) { if (body._req === req && !shown) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
+
+function drawMember(body, d) {
+  const m = d.thanhVien; const N = S.shop.soLanTichLuy;
+  const dots = Array.from({ length: N + 1 }, (_, i) => i < N ? `<span class="dot ${i < m.soLanTichLuy ? 'on' : (i < m.soLanTichLuy + m.choCong ? 'wait' : '')}">${i < m.soLanTichLuy ? '✓' : ''}</span>` : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
+  const debt = d.donHang.filter((o) => o.no).reduce((a, o) => a + o.thanhTien, 0);
+  body.innerHTML = `
+    <div class="row" style="padding-right:36px"><div class="avatar" style="width:52px;height:52px;font-size:20px">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
+      <div class="grow"><h2>${esc(m.hoTen)}</h2><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}<br>${m.email ? esc(m.email) : 'chưa có email'} · tham gia ${fmtTime(m.ngayDangKy, true).split(' ').pop()}</div></div></div>
+    ${m.ghiChu ? `<div class="callout mt">📝 ${esc(m.ghiChu)}</div>` : ''}
+    <div class="card" style="box-shadow:none;border:1.5px solid var(--line)">
+      <div class="row between"><b>Tích lũy ưu đãi</b><span class="small muted">Đã đổi quà ${m.soLanDaDoi} lần</span></div>
+      <div class="dots mt-s">${dots}</div>
+      <div class="small mt-s">${m.duocUuDai ? '🎁 <b>Đơn kế tiếp được ưu đãi.</b>' : `${tlNum(m)}/${N} lần – còn ${N - tlNum(m)} lần nữa.`}${m.choCong ? ` <b>+${m.choCong}</b> lần sẽ cộng khi khách nhận đồ (đơn đã tính tiền, chưa lấy).` : ''} <span class="muted">${esc(rewardText(S.shop))}. Chỉ tính đơn khách đã nhận đồ.</span></div>
+    </div>
+    ${debt ? `<div class="callout red mt">Đang nợ <b>${money(debt)}</b></div>` : ''}
+    <div class="row between mt"><h3>Lịch sử giặt (${d.donHang.length})</h3><button class="btn sm" id="m-edit">✏️ Sửa thông tin</button></div>
+    <ul class="list mt-s">${d.donHang.length ? d.donHang.map((o) => `
+      <li class="item" data-id="${o.maDon}"><div class="no">#${o.maDon}</div>
+        <div class="grow small">${fmtTime(o.taoLuc, true)}<div class="muted ellip">${o.chiTiet.map((l) => esc(l.ten) + ' ' + num(l.soLuong) + l.donVi).join(', ') || 'Chưa cân'}${o.uuDai ? ' · 🎁' : ''}</div></div>
+        <div class="r">${statusBadge(o.trangThai)}${o.no ? ' <span class="badge b-red">Nợ</span>' : ''}<div class="small num mt-s">${o.thanhTien ? money(o.thanhTien) : ''}</div></div></li>`).join('') : '<li class="empty">Chưa có đơn.</li>'}</ul>`;
+  $('#m-edit', body).addEventListener('click', () => memberForm(m));
+  $$('.item', body).forEach((li) => li.addEventListener('click', () => openOrder(+li.dataset.id)));
+}
+
 
 async function renderWalkins() {
   const box = $('#kh-body');
-  box.innerHTML = '<p class="hint" style="margin-top:0">Danh sách khách gửi đồ không đăng ký thành viên (gộp theo SĐT). Có SĐT thì chuyển thành thành viên được – các đơn cũ sẽ gắn vào tài khoản mới.</p><ul class="list" id="w-list"><li class="empty"><span class="spin"></span> Đang tải…</li></ul>';
+  box.innerHTML = '<p class="hint" style="margin-top:0">Danh sách khách gửi đồ không đăng ký thành viên (gộp theo SĐT, hoặc tên + 3 số cuối). Có đủ SĐT thì chuyển thành thành viên được – các đơn cũ sẽ gắn vào tài khoản mới. Khách chỉ cho 3 số cuối: đăng ký ở tab Nhận đồ lần sau.</p><ul class="list" id="w-list"><li class="empty"><span class="spin"></span> Đang tải…</li></ul>';
   try {
     if (!S.walkins) S.walkins = await nv('nv_vanglai');
     const el = $('#w-list');
@@ -851,7 +1307,7 @@ async function renderWalkins() {
       <li class="item" style="cursor:default">
         <div class="avatar" style="background:#f1f5f9;color:var(--ink2)">${esc((w.tenKhach || '?').trim().split(' ').pop()[0] || '?')}</div>
         <div class="grow"><b>${esc(w.tenKhach || (w.sdt ? 'Khách vãng lai' : 'Khách vãng lai không tên'))}</b> ${w.dangNo ? '<span class="badge b-red">Nợ</span>' : ''}
-          <div class="small muted">${w.sdt ? esc(w.sdt) : 'không có SĐT'} · ${w.soDon} đơn · ${money(w.tongTien)} · lần cuối ${fmtTime(w.lanCuoi)}</div>
+          <div class="small muted">${w.sdt ? esc(w.sdt) : w.sdtCuoi ? '••••' + esc(w.sdtCuoi) : 'không có SĐT'} · ${w.soDon} đơn · ${money(w.tongTien)} · lần cuối ${fmtTime(w.lanCuoi)}</div>
           <div class="small muted">Đơn: ${w.dsDon.map((x) => `<a href="#" data-don="${x}">#${x}</a>`).join(' ')}</div></div>
         <div class="r">${w.sdt && w.tenKhach ? `<button class="btn soft sm" data-i="${i}">⭐ Lên thành viên</button>` : ''}</div>
       </li>`).join('') : '<li class="empty">Chưa có khách vãng lai.</li>';
@@ -1174,80 +1630,4 @@ function drawBaoCao() {
     ${tong ? `<div class="card bc-detail"><h3>Chi tiết từng ngày</h3><table class="money-table mt-s">
       ${days.filter((d) => map[d].don).reverse().map((d) => `<tr><td>${dm(d)} <span class="tiny">· ${map[d].don} đơn</span></td><td>${money(map[d].tien)}</td></tr>`).join('')}
       <tr class="total"><td>Tổng</td><td>${money(tong)}</td></tr></table></div>` : ''}`;
-}
-
-/* --- Khách vãng lai: giặt xong mới nhập & tính tiền luôn --- */
-function renderVangLai() {
-  const n = S.nhan;
-  const firstKg = activeSvcs().find((x) => x.donVi === 'kg') || activeSvcs()[0];
-  const st = n.vl || (n.vl = { lines: [{ id: firstKg ? firstKg.id : '', soLuong: '' }] });
-  $('#v-nhan').innerHTML = `${pickupBar()}
-    <div class="cols2">
-    <div class="col">
-    <div class="card">
-      <div class="seg" id="loai-seg">
-        <button type="button" data-loai="thanhvien">⭐ Thành viên</button>
-        <button type="button" data-loai="vanglai" class="on">🚶 Khách vãng lai</button>
-      </div>
-      <div class="callout amber mt">Khách vãng lai: lúc nhận đồ <b>không cần tạo đơn</b>, chỉ cần ghi tên khách lên băng keo giấy dán túi đồ. Giặt xong, cân rồi nhập <span class="mobile-only">ở dưới</span><span class="desk-only">ở cột bên phải</span> để tính tiền & in phiếu thu.</div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2><span class="step">1</span>Khách</h2></div>
-      <label class="field"><span>Tên khách <em>(không bắt buộc – đã ghi trên băng keo)</em></span><input class="inp" id="vl-ten" placeholder="VD: Chị Hoa" autocomplete="off"></label>
-      <div class="field-row mt">
-        <label class="field"><span>SĐT <em>(không bắt buộc)</em></span><input class="inp" id="vl-sdt" inputmode="tel"></label>
-        <label class="field"><span>Email <em>(không bắt buộc)</em></span><input class="inp" id="vl-email" type="email"></label>
-      </div>
-    </div>
-    </div>
-    <div class="col">
-    <div class="card">
-      <div class="card-h"><h2><span class="step">2</span>Dịch vụ & số cân</h2></div>
-      <div id="vl-lines"></div>
-      <button class="btn ghost sm mt-s" id="vl-add">＋ Thêm dịch vụ (chăn, giày…)</button>
-      <div id="vl-sum"></div>
-      <label class="field mt"><span>Ghi chú <em>(không bắt buộc)</em></span><input class="inp" id="vl-note"></label>
-    </div>
-    <button class="btn pri block lg mt" id="vl-pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>
-    </div>
-    </div>`;
-  $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
-  bindPickup();
-  const lineObjs = () => st.lines.map((l) => { const sv = svcById(l.id); const q = parseNum(l.soLuong); return sv ? { id: sv.id, gia: sv.gia, soLuong: q, thanhTien: Math.round(q * sv.gia) } : null; }).filter(Boolean);
-  const drawSum = () => {
-    const sub = lineObjs().reduce((a, l) => a + l.thanhTien, 0); const pt = phuThuOf(sub);
-    $('#vl-sum').innerHTML = `<table class="money-table mt">
-      ${pt ? `<tr><td>Tạm tính</td><td>${money(sub)}</td></tr>${minRow({ tamTinhCuoi: sub, phuThu: pt })}` : ''}
-      <tr class="total"><td>Tổng cộng</td><td>${money(sub + pt)}</td></tr></table>
-      ${pt ? `<div class="hint">Giá tối thiểu một lần giặt là ${money(giaMin())} – sẽ ghi vào ghi chú đơn và phiếu thu.</div>` : ''}`;
-  };
-  const drawLines = () => {
-    $('#vl-lines').innerHTML = st.lines.map((l, i) => {
-      const sv = svcById(l.id);
-      const opts = activeSvcs().map((x) => `<option value="${esc(x.id)}" ${x.id === l.id ? 'selected' : ''}>${esc(x.ten)} – ${money(x.gia)}/${esc(x.donVi)}</option>`).join('');
-      return `<div class="line" data-i="${i}">
-        <select class="inp ln-dv">${opts}</select>
-        <div class="qty"><input class="inp ln-q" inputmode="decimal" placeholder="0" value="${esc(l.soLuong)}"></div>
-        <button class="x ln-x" aria-label="Xóa dòng" ${st.lines.length === 1 ? 'style="visibility:hidden"' : ''}>✕</button>
-        <div class="sub"><span>${sv ? esc(sv.donVi) : ''}</span><span class="ln-tt num">${money(parseNum(l.soLuong) * (sv ? sv.gia : 0))}</span></div></div>`;
-    }).join('');
-    $$('#vl-lines .line').forEach((row) => {
-      const i = +row.dataset.i;
-      $('.ln-dv', row).addEventListener('change', (e) => { st.lines[i].id = e.target.value; drawLines(); drawSum(); });
-      $('.ln-q', row).addEventListener('input', (e) => { st.lines[i].soLuong = e.target.value; const sv = svcById(st.lines[i].id); $('.ln-tt', row).textContent = money(parseNum(e.target.value) * (sv ? sv.gia : 0)); drawSum(); });
-      $('.ln-x', row).addEventListener('click', () => { st.lines.splice(i, 1); drawLines(); drawSum(); });
-    });
-  };
-  drawLines(); drawSum();
-  $('#vl-add').addEventListener('click', () => { const used = st.lines.map((l) => l.id); const nx = activeSvcs().find((x) => !used.includes(x.id)) || activeSvcs()[0]; st.lines.push({ id: nx ? nx.id : '', soLuong: '' }); drawLines(); drawSum(); });
-  $('#vl-pay').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const ten = $('#vl-ten').value.trim(); // không bắt buộc
-    const chiTiet = st.lines.map((l) => ({ id: l.id, soLuong: parseNum(l.soLuong) })).filter((l) => l.soLuong > 0);
-    if (!chiTiet.length) throw new Error('Nhập số kg / số lượng sau khi cân');
-    const o = await nv('nv_taodon', { loaiKhach: 'vanglai', tenKhach: ten, sdt: $('#vl-sdt').value, email: $('#vl-email').value, ghiChu: $('#vl-note').value, dichVuId: chiTiet[0].id });
-    const d = await nv('nv_thanhtoan', { maDon: o.maDon, chiTiet });
-    upsertOrder(d.don); applyOv(d.tongQuan); S.walkins = null;
-    n.vl = null; renderVangLai();
-    showReceipt(d.don, null, d.email === 'khong_co_email' ? '' : d.email);
-  }).catch(() => {}));
 }
