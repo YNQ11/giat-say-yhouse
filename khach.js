@@ -94,6 +94,17 @@ function markNav() {
 }
 const dmy = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
 const promoRange = (p) => (p.ketThuc ? `Đến hết ${dmy(p.ketThuc)}` : p.batDau ? `Từ ${dmy(p.batDau)}` : '');
+// Giới hạn lượt và điều kiện đơn (máy chủ tính sẵn daNhan / conLai: -1 = không giới hạn)
+function promoLuot(p) {
+  const l = [];
+  if (p.donToiThieu) l.push(`<div class="tiny">🧾 Áp dụng cho đơn từ ${money(p.donToiThieu)}</div>`);
+  if (p.gioiHan) {
+    l.push(p.conLai > 0
+      ? `<div class="km-luot">🎁 Mỗi thành viên nhận tối đa ${p.gioiHan} lần · Bạn còn <b>${p.conLai}</b> lượt</div>`
+      : `<div class="km-luot het">✓ Bạn đã nhận đủ ${p.gioiHan} lần của chương trình này</div>`);
+  } else if (p.daNhan) l.push(`<div class="tiny">🎁 Bạn đã nhận ${p.daNhan} lần</div>`);
+  return l.join('');
+}
 function promoBlock() {
   if (!K.promos.length) return '';
   const s = seenIds(); const n = K.promos.filter((p) => !s.includes(p.id)).length;
@@ -103,6 +114,7 @@ function promoBlock() {
       <b>${esc(p.ten)}</b>${s.includes(p.id) ? '' : ' <span class="badge b-amber">Mới</span>'}
       ${p.moTa ? `<div class="small" style="white-space:pre-line">${esc(p.moTa)}</div>` : ''}
       ${promoRange(p) ? `<div class="tiny">⏰ ${promoRange(p)}</div>` : ''}
+      ${promoLuot(p)}
     </div>`).join('')}
   </div>`;
 }

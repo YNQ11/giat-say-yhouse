@@ -365,3 +365,15 @@ textarea.inp { resize: vertical; min-height: 64px; }
   #v-caidat #cd-save { grid-column: 1 / -1; }
   #v-caidat #km-card { grid-column: 1 / -1; }
 }
+
+/* Quà khuyến mãi trên đơn (km-gioihan) */
+.km-don-box { border: 1.5px solid #fcd34d; background: #fffbeb; border-radius: 12px; padding: 10px 12px; }
+.km-don-h { font-weight: 700; margin-bottom: 4px; }
+.km-don-i { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px dashed #fde68a; }
+.km-don-h + .km-don-i { border-top: 0; padding-top: 2px; }
+.km-don-i .grow { flex: 1; min-width: 0; }
+.km-don-i .btn { flex: none; }
+.km-don-i.off { opacity: .75; }
+.warn-t { color: var(--warn); }
+.km-luot { margin-top: 4px; font-size: 13px; color: var(--pri-d); }
+.km-luot.het { color: var(--ink3); }

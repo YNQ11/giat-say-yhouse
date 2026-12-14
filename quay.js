@@ -655,7 +655,7 @@ async function loadGiaoDo(body, maKH) {
     if (box._req !== req || !box.isConnected) return;
     syncOrders(d.donHang);
     const st = giaoState(d.thanhVien, d.donHang);
-    if (shown && giaoKey(shown) === giaoKey(st)) return;
+    if (shown && giaoKey(shown) === giaoKey(st)) { kmMerge(shown, st.cho); drawGiaoKM(body, shown); return; }
     if (shown && box._dirty) { st.sel = new Set(st.cho.map((o) => o.maDon).filter((x) => shown.sel.has(x))); toast('Đơn của khách vừa được cập nhật', ''); }
     drawGiaoDo(body, st);
   } catch (e) { if (!shown) box.innerHTML = `<div class="empty">${esc(/Không tìm thấy/.test(e.message) ? 'Không tìm thấy thành viên với mã này. Thử tìm theo tên + 3 số cuối.' : e.message)}</div>`; }
@@ -710,6 +710,7 @@ function drawGiaoDo(body, st) {
         </li>`).join('')}</ul>
       <table class="money-table mt-s"><tr class="total"><td>Cần thu (${selected.length} đơn)</td><td>${money(total)}</td></tr></table>
       ${giaoGiftHint(st)}
+      <div id="gd-km"></div>
       <div class="btn-col mt">
         <button class="btn ok block lg" id="gd-ok" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>✅ Khách đã trả tiền & nhận đồ</button>
         <button class="btn warn block" id="gd-no" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>Khách lấy đồ nhưng chưa trả tiền (ghi nợ)</button>
@@ -721,6 +722,7 @@ function drawGiaoDo(body, st) {
       <div class="callout red mt">Khách đang nợ <b>${money(debt)}</b> (đơn ${st.no.map((o) => '#' + o.maDon).join(', ')}).</div>
       <button class="btn soft block mt-s" id="gd-trano" data-busy="Đang lưu…">💵 Khách trả hết nợ ${money(debt)}</button>` : ''}
     <button class="btn block mt" id="gd-next">📷 Quét khách khác</button>`;
+  drawGiaoKM(body, st);
   $$('input[data-don]', box).forEach((c) => c.addEventListener('change', () => { const id = +c.dataset.don; if (c.checked) st.sel.add(id); else st.sel.delete(id); drawGiaoDo(body, st); }));
   $$('[data-xem]', box).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openOrder(+a.dataset.xem); }));
   $('#gd-next', box).addEventListener('click', () => scanQR(openGiaoDo));
@@ -838,6 +840,7 @@ async function openOrder(maDon, edit) {
     if (same || !body.isConnected) return;
     const statusChanged = cached.trangThai !== d.don.trangThai || cached.no !== d.don.no;
     if (!body._dirty || statusChanged) { renderOrder(body, d.don, d.thanhVien, edit); watchDirty(body); if (statusChanged && body._dirty) toast(`Đơn #${maDon} vừa được cập nhật ở máy khác`); }
+    else if (d.don.khuyenMai && $('.km-don', body)) { cached.khuyenMai = d.don.khuyenMai; drawKmDon($('.km-don', body), cached); } // đang nhập: chỉ cập nhật phần quà
   } catch (e) { if (body._req === req && !cached) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -996,7 +999,8 @@ function renderOrder(body, o, tv, edit) {
          <button class="btn danger sm mt" id="a-ghino">Ghi nợ cho đơn này</button>`;
     actions += `<button class="btn soft block mt" id="a-in">🖨 In lại phiếu thu</button>`;
   }
-  body.innerHTML = orderHead(o) + (o.chiTiet.length ? billTable(o) : '') + actions;
+  body.innerHTML = orderHead(o) + (o.chiTiet.length ? billTable(o) : '') + '<div class="km-don"></div>' + actions;
+  drawKmDon($('.km-don', body), o);
   bindPhotoBlock(body, o);
   bindSuaKhach(body, o);
   const on = (id, fn) => { const b = $('#' + id, body); if (b) b.addEventListener('click', (e) => fn(e.currentTarget)); };
@@ -1163,9 +1167,11 @@ function showReceipt(o, tv, emailRes) {
   const body = openSheet(`
     <h2>Phiếu thu đơn #${o.maDon}</h2>
     <div class="mt-s">${note}</div>
+    <div class="km-don"></div>
     <div class="mt" style="background:#f1f5f9;padding:14px;border-radius:12px;overflow:auto">${receiptHTML(o, tv)}</div>
     <div class="row mt"><button class="btn pri lg grow" id="r-print">🖨 In phiếu thu</button><button class="btn lg" id="r-close">Đóng</button></div>
     <p class="hint">Khi hộp in mở ra: chọn máy in hóa đơn, khổ giấy ${esc(S.shop.khoGiay)}mm, lề "Không có" (None), tắt "Đầu trang và chân trang".</p>`);
+  drawKmDon($('.km-don', body), o);
   $('#r-print', body).addEventListener('click', () => printReceipt(o, tv));
   $('#r-close', body).addEventListener('click', () => { closeSheet(); openOrder(o.maDon); });
 }
@@ -1437,12 +1443,82 @@ function renderCaiDat() {
   loadKM();
 }
 
+/* ================== QUÀ KHUYẾN MÃI TRÊN ĐƠN ==================
+   Đơn đã tính tiền + chương trình đang chạy: hiện quà kèm nút "Đã tặng" (ở chi tiết đơn, phiếu thu vừa thanh toán, màn giao đồ).
+   Máy chủ kiểm lại điều kiện và lượt (nv_km_tang). Bấm nhầm: "Bỏ đánh dấu" (bấm 2 lần).
+   Khách vãng lai không có tài khoản: không giới hạn lượt, nhân viên tự quyết; vẫn ghi "Đã tặng" trên đơn nhưng không tính lượt. */
+function kmLuot(k) {
+  if (k.vangLai) return 'Khách vãng lai: không giới hạn lượt, bạn tự quyết';
+  return k.gioiHan ? `Thành viên đã nhận ${k.daNhan}/${k.gioiHan} lần · đơn này là lần ${k.daNhan + 1}` : 'Không giới hạn số lần';
+}
+function kmDonHTML(o, title) {
+  const ds = o.khuyenMai || [];
+  if (!ds.length) return '';
+  return `<div class="km-don-box mt">
+    <div class="km-don-h">🎁 ${title ? esc(title) : 'Quà khuyến mãi'}</div>
+    ${ds.map((k) => {
+    if (k.daTang) {
+      return `<div class="km-don-i ok">
+        <div class="grow"><b>${esc(k.ten)}</b> <span class="badge b-green">✓ Đã tặng</span>
+          <div class="tiny">Tặng lúc ${fmtTime(k.tangLuc)}${k.vangLai ? ' · khách vãng lai, không tính lượt' : k.gioiHan ? ` · thành viên đã nhận ${k.daNhan + 1}/${k.gioiHan} lần` : ''}</div>
+          ${k.vuotGioiHan ? `<div class="tiny warn-t">⚠️ Khách này đã nhận ${k.daNhan + 1} lần, quá giới hạn ${k.gioiHan} lần (do sửa khách).</div>` : ''}
+          ${k.thieuTien ? `<div class="tiny warn-t">⚠️ Tiền đơn giờ là ${money(k.thanhTien)}, chưa đủ ${money(k.donToiThieu)}.</div>` : ''}</div>
+        <button class="btn ghost sm" data-km-huy="${esc(k.id)}" data-busy="Đang lưu…">Bỏ đánh dấu</button>
+      </div>`;
+    }
+    if (k.duDieuKien) {
+      return `<div class="km-don-i">
+        <div class="grow"><b>${esc(k.ten)}</b>${k.moTa ? `<div class="small" style="white-space:pre-line">${esc(k.moTa)}</div>` : ''}<div class="tiny">${esc(kmLuot(k))}</div></div>
+        <button class="btn pri sm" data-km-tang="${esc(k.id)}" data-busy="Đang lưu…">✅ Đã tặng</button>
+      </div>`;
+    }
+    return `<div class="km-don-i off"><div class="grow"><b>${esc(k.ten)}</b><div class="tiny">${k.hetLuot ? '🚫 ' : ''}${esc(k.lyDo)}</div></div></div>`;
+  }).join('')}
+  </div>`;
+}
+function bindKmDon(wrap, o, onDone) {
+  const act = async (idKM, huy) => {
+    const d = await nv('nv_km_tang', { maDon: o.maDon, idKM, huy });
+    o.khuyenMai = d.don.khuyenMai; upsertOrder(d.don);
+    toast(huy ? `Đã bỏ đánh dấu quà đơn #${o.maDon}` : `Đã ghi tặng quà cho đơn #${o.maDon}`, 'ok');
+    onDone(huy);
+  };
+  $$('[data-km-tang]', wrap).forEach((b) => b.addEventListener('click', () => busy(b, () => act(b.dataset.kmTang, false)).catch(() => {})));
+  $$('[data-km-huy]', wrap).forEach((b) => b.addEventListener('click', () => confirmTap(b, 'Bấm lần nữa để bỏ đánh dấu', () => busy(b, () => act(b.dataset.kmHuy, true)).catch(() => {}))));
+}
+function drawKmDon(wrap, o) {
+  if (!wrap) return;
+  wrap.innerHTML = kmDonHTML(o);
+  bindKmDon(wrap, o, () => drawKmDon(wrap, o));
+}
+/* Màn giao đồ: quà của từng đơn chờ lấy (tặng lúc khách lấy đồ) */
+function kmMerge(st, cho) { cho.forEach((x) => { const o = st.cho.find((y) => y.maDon === x.maDon); if (o && x.khuyenMai) o.khuyenMai = x.khuyenMai; }); }
+function drawGiaoKM(body, st) {
+  const wrap = $('#gd-km', body); if (!wrap) return;
+  const ds = st.cho.filter((o) => o.khuyenMai && o.khuyenMai.length);
+  wrap.innerHTML = ds.map((o) => `<div data-kmd="${o.maDon}">${kmDonHTML(o, st.cho.length > 1 ? `Quà khuyến mãi · Đơn #${o.maDon}` : '')}</div>`).join('');
+  ds.forEach((o) => bindKmDon($(`[data-kmd="${o.maDon}"]`, wrap), o, () => {
+    drawGiaoKM(body, st);
+    if (st.vl || st.cho.length < 2) return;
+    // Thành viên nhiều đơn: lượt thay đổi ảnh hưởng các đơn khác → hỏi lại máy chủ
+    nv('nv_khach', { maKH: st.m.maKH }).then((d) => { if (!wrap.isConnected) return; kmMerge(st, d.donHang); drawGiaoKM(body, st); }).catch(() => {});
+  }));
+  // Khách vãng lai tìm ngay trên máy: đơn chưa có thông tin quà thì hỏi máy chủ (thành viên đã có nv_khach lo)
+  const thieu = st.vl ? st.cho.filter((o) => !o.khuyenMai && !o._kmHoi) : [];
+  thieu.forEach((o) => { o._kmHoi = 1; });
+  if (thieu.length) {
+    Promise.all(thieu.map((o) => nv('nv_xemdon', { maDon: o.maDon }).then((d) => { o.khuyenMai = d.don.khuyenMai || []; }).catch(() => {})))
+      .then(() => { if (wrap.isConnected) drawGiaoKM(body, st); });
+  }
+}
+
 /* ================== KHUYẾN MÃI NHỎ ================== */
 const KM_ST = {
   chay: { t: 'Đang chạy', c: 'b-green' }, sap: { t: 'Sắp bắt đầu', c: 'b-blue' },
   het: { t: 'Đã kết thúc', c: 'b-gray' }, tat: { t: 'Đang tắt', c: 'b-gray' }
 };
 const dmy = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+const kmRule = (k) => [k.gioiHan ? `tối đa ${k.gioiHan} lần/thành viên` : '', k.donToiThieu ? `đơn từ ${money(k.donToiThieu)}` : ''].filter(Boolean).join(' · ');
 const kmRange = (k) => (k.batDau && k.ketThuc ? `${dmy(k.batDau)} – ${dmy(k.ketThuc)}` : k.ketThuc ? `đến ${dmy(k.ketThuc)}` : k.batDau ? `từ ${dmy(k.batDau)}` : 'không giới hạn ngày');
 
 async function loadKM() {
@@ -1457,6 +1533,7 @@ function drawKM() {
     <li class="item" data-id="${esc(k.id)}">
       <div class="grow"><b>${esc(k.ten)}</b> <span class="badge ${KM_ST[k.trangThai].c}">${KM_ST[k.trangThai].t}</span>
         <div class="small muted ellip">${esc(kmRange(k))}${k.moTa ? ' · ' + esc(k.moTa) : ''}</div>
+        ${kmRule(k) || k.soLanTang ? `<div class="tiny">🎁 ${[kmRule(k), k.soLanTang ? `đã tặng ${k.soLanTang} lần` : ''].filter(Boolean).join(' · ')}</div>` : ''}
         <div class="tiny">✉️ Đã gửi email ${k.daGui} người${k.conLai && k.trangThai !== 'tat' && k.trangThai !== 'het' ? ` · còn ${k.conLai} người chưa nhận` : ''}</div></div>
       <div class="r">›</div>
     </li>`).join('') : '<li class="empty">Chưa có chương trình nào. Bấm "＋ Thêm chương trình".</li>';
@@ -1472,12 +1549,19 @@ function kmForm(k) {
       <label class="field"><span>Bắt đầu <em>(trống = ngay)</em></span><input class="inp" type="date" id="km-bd" value="${esc(k ? k.batDau : ymd(new Date()))}"></label>
       <label class="field"><span>Kết thúc <em>(trống = không hạn)</em></span><input class="inp" type="date" id="km-kt" value="${esc(k ? k.ketThuc : '')}"></label>
     </div>
+    <div class="field-row mt">
+      <label class="field"><span>Mỗi thành viên được nhận tối đa <em>(lần, trống = không giới hạn)</em></span><input class="inp" id="km-gh" inputmode="numeric" placeholder="Không giới hạn" value="${esc(k && k.gioiHan ? k.gioiHan : '')}"></label>
+      <label class="field"><span>Đơn tối thiểu <em>(đ, trống = đơn nào cũng được)</em></span><input class="inp" id="km-min" inputmode="numeric" placeholder="VD: 50000" value="${esc(k && k.donToiThieu ? k.donToiThieu : '')}"></label>
+    </div>
+    <p class="hint" style="margin-top:0">Đơn tối thiểu tính theo tiền khách trả. Lúc thanh toán / giao đồ, đơn đủ điều kiện hiện nút <b>Đã tặng</b>; thành viên dùng hết lượt thì app báo "đã nhận đủ". Khách vãng lai không có tài khoản nên không giới hạn, nhân viên tự quyết.</p>
     <label class="check mt"><span class="switch"><input type="checkbox" id="km-bat" ${!k || k.bat ? 'checked' : ''}><span></span></span><span>Bật chương trình <span class="tiny">(tắt = ẩn khỏi app khách, không gửi email được)</span></span></label>
+    ${k && k.soLanTang ? `<p class="small mt-s">🎁 Đã tặng <b>${k.soLanTang}</b> lần.</p>` : ''}
     <button class="btn pri block lg mt" id="km-save" data-busy="Đang lưu…">Lưu</button>
     <div id="km-send"></div>`, { wide: true });
   drawKmSend(body, k);
   $('#km-save', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const km = { id: k ? k.id : '', ten: $('#km-ten', body).value, moTa: $('#km-mota', body).value, batDau: $('#km-bd', body).value, ketThuc: $('#km-kt', body).value, bat: $('#km-bat', body).checked };
+    const km = { id: k ? k.id : '', ten: $('#km-ten', body).value, moTa: $('#km-mota', body).value, batDau: $('#km-bd', body).value, ketThuc: $('#km-kt', body).value, bat: $('#km-bat', body).checked,
+      gioiHan: $('#km-gh', body).value.trim(), donToiThieu: $('#km-min', body).value.trim() };
     const ten = km.ten.trim();
     if (!ten) throw new Error('Vui lòng nhập tên chương trình');
     const before = new Set((S.km ? S.km.ds : []).map((x) => x.id));
