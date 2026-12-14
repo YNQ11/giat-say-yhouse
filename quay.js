@@ -93,6 +93,7 @@ function upsertOrder(o) {
 /* ================== NHẬN ĐỒ ================== */
 function renderNhan() {
   const n = S.nhan;
+  if (n.loai === 'vanglai') return renderVangLai();
   $('#v-nhan').innerHTML = `
     <div class="card">
       <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2></div>
@@ -827,4 +828,68 @@ function drawBaoCao() {
     ${tong ? `<div class="card"><h3>Chi tiết từng ngày</h3><table class="money-table mt-s">
       ${days.filter((d) => map[d].don).reverse().map((d) => `<tr><td>${dm(d)} <span class="tiny">· ${map[d].don} đơn</span></td><td>${money(map[d].tien)}</td></tr>`).join('')}
       <tr class="total"><td>Tổng</td><td>${money(tong)}</td></tr></table></div>` : ''}`;
+}
+
+/* --- Khách vãng lai: giặt xong mới nhập & tính tiền luôn --- */
+function renderVangLai() {
+  const n = S.nhan;
+  const firstKg = activeSvcs().find((x) => x.donVi === 'kg') || activeSvcs()[0];
+  const st = n.vl || (n.vl = { lines: [{ id: firstKg ? firstKg.id : '', soLuong: '' }] });
+  $('#v-nhan').innerHTML = `
+    <div class="card">
+      <div class="seg" id="loai-seg">
+        <button type="button" data-loai="thanhvien">⭐ Thành viên</button>
+        <button type="button" data-loai="vanglai" class="on">🚶 Khách vãng lai</button>
+      </div>
+      <div class="callout amber mt">Khách vãng lai: lúc nhận đồ <b>không cần tạo đơn</b>, chỉ cần ghi tên khách lên băng keo giấy dán túi đồ. Giặt xong, cân rồi nhập ở dưới để tính tiền & in phiếu thu.</div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2><span class="step">1</span>Khách</h2></div>
+      <label class="field"><span>Tên khách <em>(như ghi trên băng keo)</em></span><input class="inp" id="vl-ten" placeholder="VD: Chị Hoa" autocomplete="off"></label>
+      <div class="field-row mt">
+        <label class="field"><span>SĐT <em>(không bắt buộc)</em></span><input class="inp" id="vl-sdt" inputmode="tel"></label>
+        <label class="field"><span>Email <em>(không bắt buộc)</em></span><input class="inp" id="vl-email" type="email"></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2><span class="step">2</span>Dịch vụ & số cân</h2></div>
+      <div id="vl-lines"></div>
+      <button class="btn ghost sm mt-s" id="vl-add">＋ Thêm dịch vụ (chăn, giày…)</button>
+      <div id="vl-sum"></div>
+      <label class="field mt"><span>Ghi chú <em>(không bắt buộc)</em></span><input class="inp" id="vl-note"></label>
+    </div>
+    <button class="btn pri block lg mt" id="vl-pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>`;
+  $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
+  const lineObjs = () => st.lines.map((l) => { const sv = svcById(l.id); const q = parseNum(l.soLuong); return sv ? { id: sv.id, gia: sv.gia, soLuong: q, thanhTien: Math.round(q * sv.gia) } : null; }).filter(Boolean);
+  const drawSum = () => { const sub = lineObjs().reduce((a, l) => a + l.thanhTien, 0); $('#vl-sum').innerHTML = `<table class="money-table mt"><tr class="total"><td>Tổng cộng</td><td>${money(sub)}</td></tr></table>`; };
+  const drawLines = () => {
+    $('#vl-lines').innerHTML = st.lines.map((l, i) => {
+      const sv = svcById(l.id);
+      const opts = activeSvcs().map((x) => `<option value="${esc(x.id)}" ${x.id === l.id ? 'selected' : ''}>${esc(x.ten)} – ${money(x.gia)}/${esc(x.donVi)}</option>`).join('');
+      return `<div class="line" data-i="${i}">
+        <select class="inp ln-dv">${opts}</select>
+        <div class="qty"><input class="inp ln-q" inputmode="decimal" placeholder="0" value="${esc(l.soLuong)}"></div>
+        <button class="x ln-x" aria-label="Xóa dòng" ${st.lines.length === 1 ? 'style="visibility:hidden"' : ''}>✕</button>
+        <div class="sub"><span>${sv ? esc(sv.donVi) : ''}</span><span class="ln-tt num">${money(parseNum(l.soLuong) * (sv ? sv.gia : 0))}</span></div></div>`;
+    }).join('');
+    $$('#vl-lines .line').forEach((row) => {
+      const i = +row.dataset.i;
+      $('.ln-dv', row).addEventListener('change', (e) => { st.lines[i].id = e.target.value; drawLines(); drawSum(); });
+      $('.ln-q', row).addEventListener('input', (e) => { st.lines[i].soLuong = e.target.value; const sv = svcById(st.lines[i].id); $('.ln-tt', row).textContent = money(parseNum(e.target.value) * (sv ? sv.gia : 0)); drawSum(); });
+      $('.ln-x', row).addEventListener('click', () => { st.lines.splice(i, 1); drawLines(); drawSum(); });
+    });
+  };
+  drawLines(); drawSum();
+  $('#vl-add').addEventListener('click', () => { const used = st.lines.map((l) => l.id); const nx = activeSvcs().find((x) => !used.includes(x.id)) || activeSvcs()[0]; st.lines.push({ id: nx ? nx.id : '', soLuong: '' }); drawLines(); drawSum(); });
+  $('#vl-pay').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const ten = $('#vl-ten').value.trim();
+    if (!ten) throw new Error('Nhập tên khách (như ghi trên băng keo)');
+    const chiTiet = st.lines.map((l) => ({ id: l.id, soLuong: parseNum(l.soLuong) })).filter((l) => l.soLuong > 0);
+    if (!chiTiet.length) throw new Error('Nhập số kg / số lượng sau khi cân');
+    const o = await nv('nv_taodon', { loaiKhach: 'vanglai', tenKhach: ten, sdt: $('#vl-sdt').value, email: $('#vl-email').value, ghiChu: $('#vl-note').value, dichVuId: chiTiet[0].id });
+    const d = await nv('nv_thanhtoan', { maDon: o.maDon, chiTiet });
+    upsertOrder(d.don); applyOv(d.tongQuan); S.walkins = null;
+    n.vl = null; renderVangLai();
+    showReceipt(d.don, null, d.email === 'khong_co_email' ? '' : d.email);
+  }).catch(() => {}));
 }

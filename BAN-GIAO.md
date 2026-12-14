@@ -46,8 +46,9 @@ Dữ liệu thử còn lại: thành viên "Khách Thử Demo" (YH0001, SĐT 090
 
 ## 5. Quy trình nghiệp vụ đã chốt với chủ tiệm
 
-1. **Nhận đồ**: quét QR thành viên (hoặc tìm tên + 3 số cuối, hoặc chọn **Khách vãng lai**) → chọn **dự kiến giờ khách lấy** (nút nhanh) + ghi chú → Tạo đơn → ghi `số đơn – tên` lên **băng keo giấy** (tiệm không có máy in tem). *Không* chọn dịch vụ, *không* cân sơ.
-2. **Giặt xong**: mở đơn → nhập kg thật (thêm dòng chăn/giày nếu có) → **Thanh toán & in phiếu thu** → hiện phiếu (in máy in hóa đơn 80mm/58mm), trạng thái → "Xong – chờ lấy", gửi email báo khách (nếu có email).
+1. **Nhận đồ (thành viên)**: quét QR thành viên (hoặc tìm tên + 3 số cuối) → chọn **dự kiến giờ khách lấy** (nút nhanh) + ghi chú → Tạo đơn → ghi `số đơn – tên` lên **băng keo giấy** (tiệm không có máy in tem). *Không* chọn dịch vụ, *không* cân sơ.
+1b. **Khách vãng lai**: lúc nhận **không tạo đơn**, nhân viên chỉ ghi tên lên băng keo. Giặt xong → tab Nhận đồ → "Khách vãng lai" → nhập tên (+ SĐT/email tùy chọn), dịch vụ + số kg → **Thanh toán & in phiếu thu** (app tạo đơn và tính tiền 1 bước, đơn ở trạng thái Chờ lấy).
+2. **Giặt xong (thành viên)**: mở đơn → nhập kg thật (thêm dòng chăn/giày nếu có) → **Thanh toán & in phiếu thu** → hiện phiếu (in máy in hóa đơn 80mm/58mm), trạng thái → "Xong – chờ lấy", gửi email báo khách (nếu có email).
 3. **Khách lấy đồ**: chỉ theo dõi **đã nhận đồ hay chưa** (khách trả tiền rồi mới lấy). Nếu lấy mà chưa trả → **ghi nợ**; trả sau → "Khách đã trả nợ". Lọc "Đang nợ" ở Đơn hàng.
 4. **Ưu đãi**: giặt đủ 5 lần → lần 6 **tặng 2kg** (tính theo giá dòng kg đầu tiên). Mọi đơn đều tính 1 lần (kgToiThieu = 0). Sửa cân lại thì hệ thống tự hoàn tác/tính lại tích lũy.
 5. **Doanh thu**: chọn khoảng ngày (hoặc Hôm nay / 7 ngày / Tháng này / Tháng trước) → tổng tiền, số đơn, kg, thành viên vs vãng lai, đã giảm, còn nợ, **biểu đồ cột theo ngày** (trục tiền + lưới, kiểu phần mềm KiotViet/POS365) + bảng chi tiết. Tính theo ngày bấm Thanh toán, tính phía trình duyệt.
