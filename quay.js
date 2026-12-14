@@ -233,7 +233,7 @@ async function taoDon() {
       <div class="muted">Đã tạo đơn</div>
       <div class="bignum mt-s">#${o.maDon}</div>
       <div class="muted mt-s">Ghi lên băng keo giấy dán túi đồ:</div>
-      <div class="tape">${o.maDon} – ${esc(o.tenKhach)}</div>
+      <div class="tape">${o.maDon}${o.tenKhach ? ' – ' + esc(o.tenKhach) : ''}</div>
       ${o.henLay ? `<p class="mt">Hẹn khách lấy: <b>${fmtTime(o.henLay)}</b></p>` : ''}
       <button class="btn pri block lg mt" id="ok-next">Xong – nhận đơn tiếp</button>
     </div>`, { sticky: true });
@@ -265,13 +265,16 @@ function renderDon() {
   renderDonList();
 }
 
+/* Tên hiển thị: khách vãng lai có thể không nhập tên */
+const tenKH = (o) => (o && o.tenKhach) || 'Khách vãng lai';
+
 function filterOrders() {
   const q = S.q.trim().toLowerCase(); const qd = q.replace(/\D/g, '');
   return S.orders.filter((o) => {
     if (S.filter === 'no' ? !o.no : (S.filter !== 'all' && o.trangThai !== S.filter)) return false;
     if (!q) return true;
     if (qd && (String(o.maDon) === qd || (qd.length >= 3 && (o.sdt || '').includes(qd)))) return true;
-    return (o.tenKhach || '').toLowerCase().includes(q);
+    return tenKH(o).toLowerCase().includes(q);
   });
 }
 
@@ -286,7 +289,7 @@ function renderDonList() {
     <li class="item" data-id="${o.maDon}">
       <div class="no">#${o.maDon}</div>
       <div class="grow">
-        <div class="ellip"><b>${esc(o.tenKhach)}</b> <span class="badge ${o.loaiKhach === 'thanhvien' ? 'b-teal' : 'b-gray'}">${o.loaiKhach === 'thanhvien' ? 'TV' : 'Vãng lai'}</span></div>
+        <div class="ellip"><b>${esc(tenKH(o))}</b> <span class="badge ${o.loaiKhach === 'thanhvien' ? 'b-teal' : 'b-gray'}">${o.loaiKhach === 'thanhvien' ? 'TV' : 'Vãng lai'}</span></div>
         <div class="small muted">${fmtTime(o.taoLuc)} ${o.sdt ? '· ' + maskPhone(o.sdt) : ''}</div>
       </div>
       <div class="r">
@@ -313,7 +316,7 @@ function orderHead(o) {
       <div class="r">${statusBadge(o.trangThai)} ${o.no ? '<span class="badge b-red">Đang nợ</span>' : ''}</div>
     </div>
     <div class="callout mt-s" style="background:#f8fafc;color:inherit">
-      <b>${esc(o.tenKhach)}</b> ${o.loaiKhach === 'thanhvien' ? `<span class="badge b-teal">${esc(o.maKH)}</span>` : '<span class="badge b-gray">Vãng lai</span>'}
+      <b>${esc(tenKH(o))}</b> ${o.loaiKhach === 'thanhvien' ? `<span class="badge b-teal">${esc(o.maKH)}</span>` : '<span class="badge b-gray">Vãng lai</span>'}
       <div class="small muted">${o.sdt ? esc(o.sdt) : 'Không có SĐT'} · ${o.email ? esc(o.email) : 'không có email'}</div>
       <div class="small mt-s">Nhận đồ: ${fmtTime(o.taoLuc, true)}</div>
       ${o.henLay ? `<div class="small">⏰ Hẹn lấy: <b>${fmtTime(o.henLay, true)}</b></div>` : ''}
@@ -471,7 +474,7 @@ function receiptHTML(o, tv) {
     ? `https://img.vietqr.io/image/${encodeURIComponent(sh.nganHang)}-${encodeURIComponent(sh.soTaiKhoan)}-qr_only.png?amount=${o.thanhTien}&addInfo=${encodeURIComponent('YHOUSE DON ' + o.maDon)}&accountName=${encodeURIComponent(sh.chuTaiKhoan || '')}` : '';
   const N = sh.soLanTichLuy;
   const tvien = o.loaiKhach === 'thanhvien' && o.maKH;
-  const shopLine = [sh.diaChi, sh.sdtTiem ? 'ĐT ' + sh.sdtTiem : ''].filter(Boolean).map(esc).join(' · ');
+  const shopLine = [sh.diaChi ? esc(sh.diaChi) : '', sh.sdtTiem ? '<span style="white-space:nowrap">ĐT ' + esc(sh.sdtTiem) + '</span>' : ''].filter(Boolean).join(' · ');
   const meta = [
     o.sdt ? 'SĐT ' + maskPhone(o.sdt) : '',
     o.thanhToanLuc ? 'Xong ' + fmtTime(o.thanhToanLuc) : '',
@@ -485,8 +488,8 @@ function receiptHTML(o, tv) {
   return `<div class="receipt ${w58 ? 'w58' : ''}">
     <div class="rhead"><img src="logo.png" alt=""><span>${esc(sh.tenTiem)}</span><span class="rtag">PHIẾU THU</span></div>
     ${shopLine ? `<div class="rshop">${shopLine}</div>` : ''}
-    <div class="rname">${esc(o.tenKhach)}</div>
-    <div class="rcode">${tvien
+    ${o.tenKhach ? `<div class="rname">${esc(o.tenKhach)}</div>` : ''}
+    <div class="rcode${o.tenKhach ? '' : ' rtop'}">${tvien
       ? `<span class="rkh">${esc(o.maKH)}</span><span class="rdon">Đơn #${o.maDon}</span>`
       : `<span class="rkh">#${o.maDon}</span><span class="rdon">Vãng lai</span>`}</div>
     ${meta ? `<div class="rmeta">${meta}</div>` : ''}
@@ -627,10 +630,10 @@ async function renderWalkins() {
     el.innerHTML = S.walkins.length ? S.walkins.map((w, i) => `
       <li class="item" style="cursor:default">
         <div class="avatar" style="background:#f1f5f9;color:var(--ink2)">${esc((w.tenKhach || '?').trim().split(' ').pop()[0] || '?')}</div>
-        <div class="grow"><b>${esc(w.tenKhach)}</b> ${w.dangNo ? '<span class="badge b-red">Nợ</span>' : ''}
+        <div class="grow"><b>${esc(w.tenKhach || (w.sdt ? 'Khách vãng lai' : 'Khách vãng lai không tên'))}</b> ${w.dangNo ? '<span class="badge b-red">Nợ</span>' : ''}
           <div class="small muted">${w.sdt ? esc(w.sdt) : 'không có SĐT'} · ${w.soDon} đơn · ${money(w.tongTien)} · lần cuối ${fmtTime(w.lanCuoi)}</div>
           <div class="small muted">Đơn: ${w.dsDon.map((x) => `<a href="#" data-don="${x}">#${x}</a>`).join(' ')}</div></div>
-        <div class="r">${w.sdt ? `<button class="btn soft sm" data-i="${i}">⭐ Lên thành viên</button>` : ''}</div>
+        <div class="r">${w.sdt && w.tenKhach ? `<button class="btn soft sm" data-i="${i}">⭐ Lên thành viên</button>` : ''}</div>
       </li>`).join('') : '<li class="empty">Chưa có khách vãng lai.</li>';
     $$('#w-list [data-don]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openOrder(+a.dataset.don); }));
     $$('#w-list button[data-i]').forEach((b) => b.addEventListener('click', () => {
@@ -871,7 +874,7 @@ function renderVangLai() {
     </div>
     <div class="card">
       <div class="card-h"><h2><span class="step">1</span>Khách</h2></div>
-      <label class="field"><span>Tên khách <em>(như ghi trên băng keo)</em></span><input class="inp" id="vl-ten" placeholder="VD: Chị Hoa" autocomplete="off"></label>
+      <label class="field"><span>Tên khách <em>(không bắt buộc – đã ghi trên băng keo)</em></span><input class="inp" id="vl-ten" placeholder="VD: Chị Hoa" autocomplete="off"></label>
       <div class="field-row mt">
         <label class="field"><span>SĐT <em>(không bắt buộc)</em></span><input class="inp" id="vl-sdt" inputmode="tel"></label>
         <label class="field"><span>Email <em>(không bắt buộc)</em></span><input class="inp" id="vl-email" type="email"></label>
@@ -914,8 +917,7 @@ function renderVangLai() {
   drawLines(); drawSum();
   $('#vl-add').addEventListener('click', () => { const used = st.lines.map((l) => l.id); const nx = activeSvcs().find((x) => !used.includes(x.id)) || activeSvcs()[0]; st.lines.push({ id: nx ? nx.id : '', soLuong: '' }); drawLines(); drawSum(); });
   $('#vl-pay').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const ten = $('#vl-ten').value.trim();
-    if (!ten) throw new Error('Nhập tên khách (như ghi trên băng keo)');
+    const ten = $('#vl-ten').value.trim(); // không bắt buộc
     const chiTiet = st.lines.map((l) => ({ id: l.id, soLuong: parseNum(l.soLuong) })).filter((l) => l.soLuong > 0);
     if (!chiTiet.length) throw new Error('Nhập số kg / số lượng sau khi cân');
     const o = await nv('nv_taodon', { loaiKhach: 'vanglai', tenKhach: ten, sdt: $('#vl-sdt').value, email: $('#vl-email').value, ghiChu: $('#vl-note').value, dichVuId: chiTiet[0].id });
