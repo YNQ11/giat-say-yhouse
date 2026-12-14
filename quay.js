@@ -89,12 +89,17 @@ function upsertOrder(o) {
   if (i >= 0) S.orders[i] = o; else S.orders.unshift(o);
   if (S.view === 'don') renderDonList();
 }
+/* Cập nhật nhiều đơn đã có trong danh sách (không chèn đơn cũ lên đầu), vẽ lại 1 lần */
+function syncOrders(list) {
+  list.forEach((o) => { const i = S.orders.findIndex((x) => x.maDon === o.maDon); if (i >= 0) S.orders[i] = o; });
+  if (S.view === 'don') renderDonList();
+}
 
 /* ================== NHẬN ĐỒ ================== */
 function renderNhan() {
   const n = S.nhan;
   if (n.loai === 'vanglai') return renderVangLai();
-  $('#v-nhan').innerHTML = `
+  $('#v-nhan').innerHTML = `${pickupBar()}
     <div class="card">
       <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2></div>
       <div class="seg" id="loai-seg">
@@ -133,6 +138,7 @@ function renderNhan() {
   $$('#hen-chips .chip')[def].classList.add('on');
   $('#nh-hen').addEventListener('input', () => $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')));
   $('#nh-tao').addEventListener('click', (e) => busy(e.currentTarget, taoDon).catch(() => {}));
+  bindPickup();
   renderKhBox();
 }
 
@@ -253,15 +259,139 @@ function scanQR(onText) {
   }).catch(() => { $('#qr-reader').innerHTML = '<div class="empty" style="color:#fff">Không mở được camera. Hãy cho phép quyền camera, hoặc nhập tên + số điện thoại.</div>'; });
 }
 
+/* ================== GIAO ĐỒ: khách thành viên đến lấy đồ ================== */
+const pickupBar = () => `
+    <div class="pickup">
+      <div class="grow"><b>📤 Khách đến lấy đồ?</b><div class="small muted">Quét mã thành viên để giao đồ</div></div>
+      <button class="btn ok" data-pickup="scan">📷 Quét mã</button>
+      <button class="icon-btn" data-pickup="find" title="Tìm theo tên + 3 số cuối" aria-label="Tìm khách lấy đồ">🔎</button>
+    </div>`;
+function bindPickup() {
+  $$('[data-pickup]').forEach((b) => b.addEventListener('click', () => (b.dataset.pickup === 'scan' ? scanQR(openGiaoDo) : openGiaoDo(''))));
+}
+const maFromQR = (t) => { const m = String(t || '').trim().toUpperCase().match(/^YHOUSE:\s*(\S+)$/); return m ? m[1] : ''; };
+
+function openGiaoDo(text) {
+  const body = openSheet(`
+    <h2 style="padding-right:36px">📤 Giao đồ cho khách</h2>
+    <div class="row mt-s">
+      <input class="inp grow" id="gd-q" placeholder="Tên + 3 số cuối (VD: Lan 567) hoặc SĐT" autocomplete="off">
+      <button class="icon-btn" id="gd-scan" title="Quét mã QR" aria-label="Quét mã">📷</button>
+    </div>
+    <ul class="list" id="gd-res"></ul>
+    <div id="gd-box"></div>`, { wide: true });
+  const q = $('#gd-q', body);
+  $('#gd-scan', body).addEventListener('click', () => scanQR(openGiaoDo));
+  const doSearch = debounce(async () => {
+    const v = q.value.trim(); const res = $('#gd-res', body);
+    if (v.length < 2) { res.innerHTML = ''; return; }
+    res.innerHTML = '<li class="empty">Đang tìm…</li>';
+    try {
+      const list = await nv('nv_timkhach', { q: v });
+      if (q.value.trim() !== v) return;
+      res.innerHTML = list.length ? list.map((m, i) => `
+        <li class="item" data-i="${i}">
+          <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
+          <div class="grow"><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}</div></div>
+        </li>`).join('') : '<li class="empty">Không tìm thấy thành viên. Khách vãng lai: tìm số đơn ở tab Đơn hàng.</li>';
+      $$('#gd-res .item', body).forEach((li) => li.addEventListener('click', () => loadGiaoDo(body, list[+li.dataset.i].maKH)));
+    } catch (e) { res.innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
+  }, 350);
+  q.addEventListener('input', () => { $('#gd-box', body).innerHTML = ''; doSearch(); });
+  const ma = maFromQR(text);
+  if (ma) loadGiaoDo(body, ma);
+  else if (text) { q.value = text; doSearch(); }
+  else setTimeout(() => q.focus(), 50);
+}
+
+async function loadGiaoDo(body, maKH) {
+  const box = $('#gd-box', body); if (!box) return;
+  $('#gd-res', body).innerHTML = '';
+  box.innerHTML = '<div class="empty"><span class="spin"></span> Đang tải đơn của khách…</div>';
+  try {
+    const d = await nv('nv_khach', { maKH });
+    syncOrders(d.donHang);
+    const st = {
+      m: d.thanhVien,
+      cho: d.donHang.filter((o) => o.trangThai === 'cho_lay').sort((a, b) => a.maDon - b.maDon),
+      dang: d.donHang.filter((o) => o.trangThai === 'dang_giat'),
+      no: d.donHang.filter((o) => o.no)
+    };
+    st.sel = new Set(st.cho.map((o) => o.maDon));
+    drawGiaoDo(body, st);
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(/Không tìm thấy/.test(e.message) ? 'Không tìm thấy thành viên với mã này. Thử tìm theo tên + 3 số cuối.' : e.message)}</div>`; }
+}
+
+function drawGiaoDo(body, st) {
+  const box = $('#gd-box', body); if (!box) return;
+  const m = st.m;
+  const selected = st.cho.filter((o) => st.sel.has(o.maDon));
+  const total = selected.reduce((a, o) => a + o.thanhTien, 0);
+  const debt = st.no.reduce((a, o) => a + o.thanhTien, 0);
+  const lines = (o) => o.chiTiet.map((l) => esc(l.ten) + ' ' + num(l.soLuong) + esc(l.donVi)).join(', ');
+  box.innerHTML = `
+    <div class="row mt" style="background:var(--pri-l);border-radius:12px;padding:12px">
+      <div class="avatar" style="background:#fff">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
+      <div class="grow"><b>${esc(m.hoTen)}</b> <span class="badge b-teal">${esc(m.maKH)}</span><div class="small muted">${esc(m.sdt)}</div></div>
+    </div>
+    ${st.cho.length ? `
+      <h3 class="mt">Đồ chờ lấy (${st.cho.length} đơn)</h3>
+      <ul class="list mt-s">${st.cho.map((o) => `
+        <li class="item gd-o" style="cursor:default">
+          <label class="check grow"><input type="checkbox" data-don="${o.maDon}" ${st.sel.has(o.maDon) ? 'checked' : ''}>
+            <span class="grow"><b>Đơn #${o.maDon}</b><div class="small muted">${lines(o) || 'Chưa cân'} · xong ${fmtTime(o.thanhToanLuc)}</div></span></label>
+          <div class="r"><b class="num">${money(o.thanhTien)}</b><div><a href="#" class="small" data-xem="${o.maDon}">Chi tiết</a></div></div>
+        </li>`).join('')}</ul>
+      <table class="money-table mt-s"><tr class="total"><td>Cần thu (${selected.length} đơn)</td><td>${money(total)}</td></tr></table>
+      <div class="btn-col mt">
+        <button class="btn ok block lg" id="gd-ok" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>✅ Khách đã trả tiền & nhận đồ</button>
+        <button class="btn warn block" id="gd-no" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>Khách lấy đồ nhưng chưa trả tiền (ghi nợ)</button>
+      </div>
+      <p class="hint">Kiểm tra số đơn trên băng keo dán túi đồ trước khi giao.</p>`
+    : `<div class="callout amber mt">Khách <b>không có đơn nào đang chờ lấy</b>.${st.dang.length ? ` Đang giặt: ${st.dang.map((o) => '#' + o.maDon + (o.henLay ? ' (hẹn ' + fmtTime(o.henLay) + ')' : '')).join(', ')}.` : ''}</div>`}
+    ${st.no.length ? `
+      <div class="callout red mt">Khách đang nợ <b>${money(debt)}</b> (đơn ${st.no.map((o) => '#' + o.maDon).join(', ')}).</div>
+      <button class="btn soft block mt-s" id="gd-trano" data-busy="Đang lưu…">💵 Khách trả hết nợ ${money(debt)}</button>` : ''}
+    <button class="btn block mt" id="gd-next">📷 Quét khách khác</button>`;
+  $$('input[data-don]', box).forEach((c) => c.addEventListener('change', () => { const id = +c.dataset.don; if (c.checked) st.sel.add(id); else st.sel.delete(id); drawGiaoDo(body, st); }));
+  $$('[data-xem]', box).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openOrder(+a.dataset.xem); }));
+  $('#gd-next', box).addEventListener('click', () => scanQR(openGiaoDo));
+  const giao = (no) => async () => {
+    const d = await nv('nv_giaodo', { maKH: m.maKH, maDons: selected.map((o) => o.maDon), no });
+    syncOrders(d.giao); applyOv(d.tongQuan);
+    const ids = d.giao.map((o) => '#' + o.maDon).join(', ');
+    if (d.giao.length) toast(`Đã giao ${ids} cho ${m.hoTen}` + (no ? ' (ghi nợ)' : ''), 'ok');
+    box.innerHTML = `
+      <div class="center mt">
+        ${d.giao.length ? `<div style="font-size:48px">✅</div><h2>Đã giao đồ cho ${esc(m.hoTen)}</h2>
+          <p class="muted">Đơn ${ids}${no ? ` · <b style="color:var(--err)">ghi nợ ${money(d.giao.reduce((a, o) => a + o.thanhTien, 0))}</b>` : ''}</p>` : ''}
+        ${d.boQua.length ? `<div class="callout amber mt" style="text-align:left">Bỏ qua: ${d.boQua.map((x) => '#' + x.maDon + ' – ' + esc(x.lyDo)).join('; ')}.</div>` : ''}
+        <button class="btn pri block lg mt" id="gd-next2">📷 Quét khách tiếp theo</button>
+        <button class="btn block mt-s" id="gd-close">Đóng</button>
+      </div>`;
+    $('#gd-next2', box).addEventListener('click', () => scanQR(openGiaoDo));
+    $('#gd-close', box).addEventListener('click', closeSheet);
+  };
+  const ok = $('#gd-ok', box); if (ok) ok.addEventListener('click', () => busy(ok, giao(false)).catch(() => {}));
+  const gno = $('#gd-no', box); if (gno) gno.addEventListener('click', () => confirmTap(gno, 'Bấm lần nữa để giao & ghi nợ ' + money(total), () => busy(gno, giao(true)).catch(() => {})));
+  const tn = $('#gd-trano', box);
+  if (tn) tn.addEventListener('click', () => confirmTap(tn, 'Bấm lần nữa: khách đã trả ' + money(debt), () => busy(tn, async () => {
+    for (const o of st.no) { const d = await nv('nv_no', { maDon: o.maDon, no: false }); syncOrders([d.don]); applyOv(d.tongQuan); }
+    toast('Đã ghi nhận trả nợ ' + money(debt), 'ok');
+    st.no = []; drawGiaoDo(body, st);
+  }).catch(() => {})));
+}
+
 /* ================== ĐƠN HÀNG ================== */
 function renderDon() {
-  $('#v-don').innerHTML = `
+  $('#v-don').innerHTML = `${pickupBar()}
     <div class="card">
       <div class="row mb"><input class="inp grow" id="don-q" placeholder="Tìm số đơn, tên, SĐT…" value="${esc(S.q)}"></div>
       <div class="chips" id="don-chips"></div>
       <ul class="list" id="don-list"></ul>
     </div>`;
   $('#don-q').addEventListener('input', debounce((e) => { S.q = e.target.value; renderDonList(); }, 200));
+  bindPickup();
   renderDonList();
 }
 
@@ -290,7 +420,7 @@ function renderDonList() {
       <div class="no">#${o.maDon}</div>
       <div class="grow">
         <div class="ellip"><b>${esc(tenKH(o))}</b> <span class="badge ${o.loaiKhach === 'thanhvien' ? 'b-teal' : 'b-gray'}">${o.loaiKhach === 'thanhvien' ? 'TV' : 'Vãng lai'}</span></div>
-        <div class="small muted">${fmtTime(o.taoLuc)} ${o.sdt ? '· ' + maskPhone(o.sdt) : ''}</div>
+        <div class="small muted">${fmtTime(o.taoLuc)} ${o.sdt ? '· ' + maskPhone(o.sdt) : ''}${o.nhanDoBoi === 'khach' ? ' · 🙋 khách tự xác nhận' : ''}</div>
       </div>
       <div class="r">
         ${statusBadge(o.trangThai)} ${o.no ? '<span class="badge b-red">Nợ</span>' : ''}
@@ -321,7 +451,7 @@ function orderHead(o) {
       <div class="small mt-s">Nhận đồ: ${fmtTime(o.taoLuc, true)}</div>
       ${o.henLay ? `<div class="small">⏰ Hẹn lấy: <b>${fmtTime(o.henLay, true)}</b></div>` : ''}
       ${o.thanhToanLuc ? `<div class="small">Tính tiền: ${fmtTime(o.thanhToanLuc, true)}</div>` : ''}
-      ${o.nhanDoLuc ? `<div class="small">Khách nhận đồ: ${fmtTime(o.nhanDoLuc, true)}</div>` : ''}
+      ${o.nhanDoLuc ? `<div class="small">Khách nhận đồ: ${fmtTime(o.nhanDoLuc, true)}${o.nhanDoBoi === 'khach' ? ' <span class="badge b-amber">Khách tự xác nhận trên app</span>' : o.nhanDoBoi === 'nhanvien' ? ' <span class="muted">(nhân viên xác nhận)</span>' : ''}</div>` : ''}
       ${o.ghiChu ? `<div class="small mt-s">📝 ${esc(o.ghiChu)}</div>` : ''}
     </div>`;
 }
@@ -354,7 +484,8 @@ function renderOrder(body, o, tv, edit) {
     actions = o.no ? `
       <div class="callout red mt">Khách đã lấy đồ nhưng <b>còn nợ ${money(o.thanhTien)}</b>.</div>
       <button class="btn ok block lg mt" id="a-trano" data-busy="Đang lưu…">💵 Khách đã trả nợ</button>`
-      : `${o.traNoLuc ? `<div class="callout green mt">Đã trả nợ lúc ${fmtTime(o.traNoLuc, true)}</div>` : ''}
+      : `${o.traNoLuc ? `<div class="callout green mt">Đã trả nợ lúc ${fmtTime(o.traNoLuc, true)}</div>`
+          : o.nhanDoBoi === 'khach' ? `<div class="callout amber mt">🙋 Khách tự bấm <b>"Đã nhận đồ"</b> trên app thành viên (nhân viên chưa xác nhận). Nếu khách lấy đồ mà chưa trả ${money(o.thanhTien)}, bấm <b>Ghi nợ</b> bên dưới.</div>` : ''}
          <button class="btn danger sm mt" id="a-ghino">Ghi nợ cho đơn này</button>`;
     actions += `<button class="btn soft block mt" id="a-in">🖨 In lại phiếu thu</button>`;
   }
@@ -864,7 +995,7 @@ function renderVangLai() {
   const n = S.nhan;
   const firstKg = activeSvcs().find((x) => x.donVi === 'kg') || activeSvcs()[0];
   const st = n.vl || (n.vl = { lines: [{ id: firstKg ? firstKg.id : '', soLuong: '' }] });
-  $('#v-nhan').innerHTML = `
+  $('#v-nhan').innerHTML = `${pickupBar()}
     <div class="card">
       <div class="seg" id="loai-seg">
         <button type="button" data-loai="thanhvien">⭐ Thành viên</button>
@@ -889,6 +1020,7 @@ function renderVangLai() {
     </div>
     <button class="btn pri block lg mt" id="vl-pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>`;
   $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
+  bindPickup();
   const lineObjs = () => st.lines.map((l) => { const sv = svcById(l.id); const q = parseNum(l.soLuong); return sv ? { id: sv.id, gia: sv.gia, soLuong: q, thanhTien: Math.round(q * sv.gia) } : null; }).filter(Boolean);
   const drawSum = () => {
     const sub = lineObjs().reduce((a, l) => a + l.thanhTien, 0); const pt = phuThuOf(sub);

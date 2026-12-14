@@ -31,10 +31,12 @@ document.addEventListener('DOMContentLoaded', () => {
 function setToken(t) { K.token = t; localStorage.setItem('yh_token', t); }
 function showAuth() { $('#main').hidden = true; $('#auth').hidden = false; }
 
+function applyInfo(d) { K.me = d.thanhVien; K.orders = d.donHang; K.shop = d.cuaHang; K.services = d.bangGia; }
+
 async function load(showToast) {
   try {
     const d = await api('kh_thongtin', { token: K.token });
-    K.me = d.thanhVien; K.orders = d.donHang; K.shop = d.cuaHang; K.services = d.bangGia;
+    applyInfo(d);
     $('#auth').hidden = true; $('#main').hidden = false;
     $('#shop-name').innerHTML = `${esc(K.shop.tenTiem)}<small>Thành viên · ${esc(K.me.maKH)}</small>`;
     go(K.view);
@@ -95,8 +97,10 @@ function renderThe() {
           <p class="small" style="margin:10px 0 0">${o.trangThai === 'dang_giat'
             ? `Gửi lúc ${fmtTime(o.taoLuc)}. Tiệm đang giặt sấy đồ của bạn${o.henLay ? ` – hẹn lấy <b>${fmtTime(o.henLay)}</b>` : ''}.`
             : `✅ <b>Đã giặt xong!</b> Mời bạn ghé lấy đồ. Cần thanh toán: <b>${money(o.thanhTien)}</b>${o.giamGia ? ` (đã giảm ${money(o.giamGia)})` : ''}.`}</p>
+          ${o.trangThai === 'cho_lay' ? nhanBtn(o) : ''}
         </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
     </div>`;
+  bindNhan($('#v-the'));
   const qrEl = $('#qr');
   if (window.QRCode) new QRCode(qrEl, { text: 'YHOUSE:' + m.maKH, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
   else qrEl.innerHTML = `<div style="color:#000;font-weight:800;font-size:28px;padding:30px 10px">${esc(m.maKH)}</div>`;
@@ -115,6 +119,24 @@ function renderDon() {
         <div class="detail" style="width:100%" ${K.open[o.maDon] ? '' : 'hidden'}>${orderDetail(o)}</div>
       </li>`).join('') : '<li class="empty">Bạn chưa có đơn giặt nào.<br>Lần tới ghé tiệm, đưa mã QR ở mục "Thẻ của tôi" cho nhân viên nhé!</li>'}</ul></div>`;
   $$('#v-don .item').forEach((li) => li.addEventListener('click', () => { const id = li.dataset.id; K.open[id] = !K.open[id]; $('.detail', li).hidden = !K.open[id]; }));
+  bindNhan($('#v-don'));
+}
+
+/* ---------- Thành viên tự xác nhận đã nhận đồ (phòng khi nhân viên quên bấm) ---------- */
+function nhanBtn(o) {
+  return `<button class="btn ok block mt-s" data-nhan="${o.maDon}" data-busy="Đang lưu…">✅ Tôi đã nhận đồ</button>
+    <p class="tiny center" style="margin:6px 0 0">Bấm khi bạn đã lấy đồ ở tiệm, phòng khi nhân viên quên xác nhận.</p>`;
+}
+function bindNhan(root) {
+  $$('[data-nhan]', root).forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const maDon = +b.dataset.nhan;
+    confirmTap(b, `Bấm lần nữa nếu bạn đã lấy đơn #${maDon}`, () => busy(b, async () => {
+      const d = await api('kh_danhando', { token: K.token, maDon });
+      applyInfo(d); go(K.view);
+      toast(d.daNhanTruoc ? `Đơn #${maDon} đã được ghi nhận nhận đồ trước đó` : `Cảm ơn bạn! Đã ghi nhận bạn nhận đơn #${maDon}.`, 'ok');
+    }).catch(() => {}));
+  }));
 }
 
 function orderDetail(o) {
@@ -125,7 +147,8 @@ function orderDetail(o) {
     ${o.giamGia ? `<tr class="disc"><td>🎁 ${esc(o.uuDai)}</td><td>−${money(o.giamGia)}</td></tr>` : ''}
     <tr class="total"><td style="font-size:15px">Tổng</td><td style="font-size:15px">${money(o.thanhTien)}</td></tr>
   </table>
-  <div class="tiny mt-s">Giặt xong: ${fmtTime(o.thanhToanLuc, true) || '—'}${o.nhanDoLuc ? ` · Đã lấy: ${fmtTime(o.nhanDoLuc, true)}` : ''}</div>`;
+  <div class="tiny mt-s">Giặt xong: ${fmtTime(o.thanhToanLuc, true) || '—'}${o.nhanDoLuc ? ` · Đã lấy: ${fmtTime(o.nhanDoLuc, true)}${o.nhanDoBoi === 'khach' ? ' (bạn tự xác nhận)' : ''}` : ''}</div>
+  ${o.trangThai === 'cho_lay' ? nhanBtn(o) : ''}`;
 }
 
 /* ---------- Bảng giá ---------- */

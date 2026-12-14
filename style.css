@@ -263,3 +263,9 @@ textarea.inp { resize: vertical; min-height: 64px; }
 #qr-reader { width: 100%; border-radius: 14px; overflow: hidden; background: #000; min-height: 240px; }
 #qr-reader video { width: 100% !important; }
 .field-row > .field + .field { margin-top: 0; }
+
+/* Giao đồ: thanh "Khách đến lấy đồ?" + danh sách đơn chờ lấy */
+.pickup { display: flex; align-items: center; gap: 10px; background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: var(--r); padding: 10px 12px; margin-top: 12px; }
+.pickup .btn { flex: none; }
+.gd-o .check { align-items: flex-start; }
+.gd-o .check input { margin-top: 4px; }
