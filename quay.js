@@ -501,7 +501,7 @@ function renderPhotos() {
     <div class="ph-grid">${n.photos.map((p, i) => `<div class="ph"><img src="${p}" alt="Ảnh ${i + 1}"><button class="ph-x" data-i="${i}" aria-label="Xóa ảnh">✕</button></div>`).join('')}
       ${full ? '' : `<label class="ph add" id="ph-add"><input type="file" accept="image/*" capture="environment" id="ph-file" class="file-vh"><span>📷</span><b>${n.photos.length ? 'Chụp thêm' : 'Chụp ảnh'}</b></label>`}
     </div>
-    <p class="hint">Chụp túi/đồ của khách (mở túi cho thấy đồ bên trong, đồ ố/rách nếu có). Tối đa ${ANH_TOI_DA} ảnh, tự xóa 30 ngày sau khi khách nhận đồ.</p>
+    <p class="hint">Chụp túi/đồ của khách (mở túi cho thấy đồ bên trong, đồ ố/rách nếu có). Tối đa ${ANH_TOI_DA} ảnh, tự xóa 30 ngày sau khi khách nhận đồ. Thành viên xem được ảnh đơn mình trong app, nên chụp gọn túi và số lượng đồ, tránh để lộ đồ lót, giấy tờ cá nhân.</p>
     ${n.photos.length ? '' : `
       <label class="check mt-s"><input type="checkbox" id="ph-skip" ${n.skip ? 'checked' : ''}><span class="small">Không chụp được ảnh (camera lỗi, máy tính không có camera…)</span></label>
       <div id="ph-why" ${n.skip ? '' : 'hidden'} class="mt-s">

@@ -1,5 +1,5 @@
 /* ============ APP THÀNH VIÊN – GIẶT SẤY Y.HOUSE ============ */
-const K = { token: localStorage.getItem('yh_token') || '', me: null, orders: [], shop: null, services: [], promos: [], view: 'the', open: {} };
+const K = { token: localStorage.getItem('yh_token') || '', me: null, orders: [], shop: null, services: [], promos: [], view: 'the', open: {}, anh: {} };
 
 document.addEventListener('DOMContentLoaded', () => {
   $$('#auth-seg button').forEach((b) => b.addEventListener('click', () => {
@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function setToken(t) {
   const c = K.token ? readCache() : null; // đổi mật khẩu → phiên mới: giữ bản lưu cho phiên mới
-  K.token = t; localStorage.setItem('yh_token', t);
+  K.token = t; localStorage.setItem('yh_token', t); K.anh = {};
   if (c) saveCache(c);
 }
 let shopAsked = false;
@@ -178,10 +178,11 @@ function renderThe() {
           <p class="small" style="margin:10px 0 0">${o.trangThai === 'dang_giat'
             ? `Gửi lúc ${fmtTime(o.taoLuc)}. Tiệm đang giặt sấy đồ của bạn${o.henLay ? ` – hẹn lấy <b>${fmtTime(o.henLay)}</b>` : ''}.`
             : `✅ <b>Đã giặt xong!</b> Mời bạn ghé lấy đồ. Cần thanh toán: <b>${money(o.thanhTien)}</b>${o.giamGia ? ` (đã giảm ${money(o.giamGia)})` : ''}.`}</p>
+          ${photoLine(o)}
           ${o.trangThai === 'cho_lay' ? nhanBtn(o) : ''}
         </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
     </div>`;
-  bindNhan($('#v-the'));
+  bindNhan($('#v-the')); bindAnh($('#v-the'));
   const mk = $('#mk-doi'); if (mk) mk.addEventListener('click', () => askChangePw(''));
   const ks = $('#km-seen'); if (ks) ks.addEventListener('click', () => { markSeen(K.promos.map((p) => p.id)); renderThe(); });
   const qrEl = $('#qr');
@@ -202,7 +203,7 @@ function renderDon() {
         <div class="detail" style="width:100%" ${K.open[o.maDon] ? '' : 'hidden'}>${orderDetail(o)}</div>
       </li>`).join('') : '<li class="empty">Bạn chưa có đơn giặt nào.<br>Lần tới ghé tiệm, đưa mã QR ở mục "Thẻ của tôi" cho nhân viên nhé!</li>'}</ul></div>`;
   $$('#v-don .item').forEach((li) => li.addEventListener('click', () => { const id = li.dataset.id; K.open[id] = !K.open[id]; $('.detail', li).hidden = !K.open[id]; }));
-  bindNhan($('#v-don'));
+  bindNhan($('#v-don')); bindAnh($('#v-don'));
 }
 
 /* ---------- Thành viên tự xác nhận đã nhận đồ (phòng khi nhân viên quên bấm) ---------- */
@@ -223,7 +224,7 @@ function bindNhan(root) {
 }
 
 function orderDetail(o) {
-  if (!o.chiTiet.length) return `<div class="callout mt-s small">Gửi đồ lúc ${fmtTime(o.taoLuc, true)}${o.henLay ? ` · hẹn lấy ${fmtTime(o.henLay, true)}` : ''}.${o.ghiChu ? '<br>Ghi chú: ' + esc(o.ghiChu) : ''}</div>`;
+  if (!o.chiTiet.length) return `<div class="callout mt-s small">Gửi đồ lúc ${fmtTime(o.taoLuc, true)}${o.henLay ? ` · hẹn lấy ${fmtTime(o.henLay, true)}` : ''}.${o.ghiChu ? '<br>Ghi chú: ' + esc(o.ghiChu) : ''}</div>${photoLine(o)}`;
   return `<table class="money-table mt-s small" style="background:#f8fafc;border-radius:10px;padding:4px 10px;display:table">
     ${o.chiTiet.map((l) => `<tr><td>${esc(l.ten)}<div class="tiny">${num(l.soLuong)} ${esc(l.donVi)} × ${money(l.gia)}</div></td><td>${money(l.thanhTien)}</td></tr>`).join('')}
     ${o.phuThu ? `<tr><td>Bù đủ giá tối thiểu ${money(o.tamTinhCuoi + o.phuThu)}/lần</td><td>+${money(o.phuThu)}</td></tr>` : ''}
@@ -231,7 +232,49 @@ function orderDetail(o) {
     <tr class="total"><td style="font-size:15px">Tổng</td><td style="font-size:15px">${money(o.thanhTien)}</td></tr>
   </table>
   <div class="tiny mt-s">Giặt xong: ${fmtTime(o.thanhToanLuc, true) || '—'}${o.nhanDoLuc ? ` · Đã lấy: ${fmtTime(o.nhanDoLuc, true)}${o.nhanDoBoi === 'khach' ? ' (bạn tự xác nhận)' : ''}` : ''}</div>
+  ${photoLine(o)}
   ${o.trangThai === 'cho_lay' ? nhanBtn(o) : ''}`;
+}
+
+/* ---------- Ảnh đồ bạn đã gửi (tiệm chụp lúc nhận đồ). Chỉ tải khi bấm, để app mở nhanh. ---------- */
+const ANH_GIU_NGAY = 30;
+const dmyy = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+function photoLine(o) {
+  if (o.soAnh) return `<button class="btn soft sm block mt-s" data-anh="${o.maDon}" data-busy="Đang tải ảnh…">🖼 Xem ${o.soAnh} ảnh đồ bạn đã gửi</button>`;
+  if (o.anhDaXoa) return `<p class="tiny" style="margin:8px 0 0">🗑 Ảnh đồ của đơn này đã tự xóa (${ANH_GIU_NGAY} ngày sau khi bạn nhận đồ).</p>`;
+  if (o.khongAnh) return `<p class="tiny" style="margin:8px 0 0">📷 Đơn này không có ảnh đồ lúc nhận.</p>`;
+  return '';
+}
+function bindAnh(root) {
+  $$('[data-anh]', root).forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); // không đóng/mở dòng đơn trong Lịch sử
+    const maDon = +b.dataset.anh;
+    const o = K.orders.find((x) => x.maDon === maDon) || {};
+    const key = maDon + ':' + (o.soAnh || 0); // tiệm chụp thêm ảnh → tải lại
+    if (K.anh[key]) return showPhotos(K.anh[key]);
+    busy(b, async () => {
+      const d = await api('kh_xemanh', { token: K.token, maDon });
+      if (d.anh.length) K.anh[key] = d; // chỉ giữ trong bộ nhớ, không lưu xuống máy
+      showPhotos(d);
+    }).catch((err) => { if (/đăng nhập/i.test(err.message)) load().catch(() => {}); });
+  }));
+}
+function showPhotos(d) {
+  let note = `Ảnh tự xóa ${ANH_GIU_NGAY} ngày sau khi bạn nhận đồ`;
+  if (d.xoaDuKien) note += ` (khoảng ngày ${dmyy(d.xoaDuKien)})`;
+  let main;
+  if (d.anh.length) {
+    main = `<div class="ph-grid mt">${d.anh.map((a, i) => `<div class="ph view"><img src="${a.data}" alt="Ảnh ${i + 1} đơn #${d.maDon}"></div>`).join('')}</div>
+      <div class="tiny mt-s">Tiệm chụp lúc nhận đồ ${fmtTime(d.anh[0].luc, true)} · bấm ảnh để phóng to / thu nhỏ</div>`
+      + (d.mat ? `<div class="small muted mt-s">${d.mat} ảnh không còn lưu.</div>` : '');
+  } else if (d.daXoa) {
+    main = `<p class="small mt">🗑 Ảnh đồ của đơn này đã tự xóa (${ANH_GIU_NGAY} ngày sau khi bạn nhận đồ).</p>`;
+  } else {
+    main = `<p class="small mt">Đơn này hiện không có ảnh đồ.</p>`;
+  }
+  const body = openSheet(`<h2>📷 Ảnh đồ bạn gửi – Đơn #${d.maDon}</h2>${main}
+    <div class="callout mt small">Tiệm chụp ảnh lúc nhận đồ để bạn và tiệm cùng đối chiếu số lượng, tình trạng đồ. Chỉ bạn xem được khi đăng nhập, ảnh không chia sẻ công khai.${d.anh.length ? '<br>' + note + '.' : ''}</div>`);
+  $$('.ph.view', body).forEach((x) => x.addEventListener('click', () => x.classList.toggle('big')));
 }
 
 /* ---------- Bảng giá ---------- */
