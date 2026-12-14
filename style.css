@@ -179,7 +179,7 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: linear-gradient(160deg, #3d9596 0%, #2b7273 55%, #163c3d 100%); }
 .login-box { background: #fff; border-radius: 22px; padding: 26px 22px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 .logo { display: block; width: 150px; height: auto; margin: 0 auto 6px; }
-.hd-logo { width: 34px; height: 34px; object-fit: contain; flex: none; }
+.hd-logo { width: 40px; height: 40px; flex: none; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 
 /* Big order number */
 .bignum { font-size: 64px; font-weight: 800; color: var(--pri-d); line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }

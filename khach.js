@@ -66,7 +66,7 @@ function renderThe() {
   const gift = s.loaiUuDai === 'phantram' ? `giảm ${s.giaTriUuDai}%` : `tặng ${num(s.giaTriUuDai)}kg`;
   $('#v-the').innerHTML = `
     <div class="member-card mt">
-      <div class="row between"><div class="row" style="gap:8px"><img src="logo-icon-white.png" alt="" style="width:28px;height:28px;object-fit:contain"><div class="small" style="opacity:.9">${esc(s.tenTiem)}</div></div><span class="badge" style="background:rgba(255,255,255,.18);color:#fff">THÀNH VIÊN</span></div>
+      <div class="row between"><div class="row" style="gap:8px"><img src="logo-badge.png" alt="" style="width:32px;height:32px"><div class="small" style="opacity:.9">${esc(s.tenTiem)}</div></div><span class="badge" style="background:rgba(255,255,255,.18);color:#fff">THÀNH VIÊN</span></div>
       <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(m.hoTen)}</div>
       <div class="small" style="opacity:.85">Mã: ${esc(m.maKH)}</div>
       <div class="qr-box"><div id="qr"></div></div>
