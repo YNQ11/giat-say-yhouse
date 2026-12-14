@@ -11,6 +11,28 @@ const nv = (action, data = {}) => api(action, Object.assign({ pin: S.pin }, data
 const svcById = (id) => S.services.find((s) => s.id === id);
 const activeSvcs = () => S.services.filter((s) => s.dangBan);
 
+/* Màn hình máy tính (rộng ≥ 1024px): Đơn hàng & Thành viên chia 2 cột,
+   chi tiết hiện ở cột phải thay vì bảng trượt đè lên. Điện thoại giữ nguyên. */
+const WIDE = window.matchMedia('(min-width: 1024px)');
+const isWide = () => WIDE.matches;
+const sheetOpen = () => !!$('.sheet-wrap');
+const panelFor = (id) => { const p = $('#' + id); return p && isWide() && !sheetOpen() ? p : null; };
+const DON_EMPTY = '<div class="panel-empty"><div class="ic">🧾</div><b>Chọn một đơn ở danh sách bên trái</b><div class="small">để xem chi tiết, cân & tính tiền, giao đồ.</div></div>';
+const KH_EMPTY = '<div class="panel-empty"><div class="ic">⭐</div><b>Chọn một thành viên ở danh sách bên trái</b><div class="small">để xem tích lũy, nợ và lịch sử giặt.</div></div>';
+function markSel(listSel, val) { $$(listSel + ' .item').forEach((li) => li.classList.toggle('sel', String(li.dataset.id) === String(val))); }
+/* Máy tính: đơn đang mở ở cột phải vừa đổi trạng thái từ chỗ khác (giao đồ, trả nợ) thì tải lại */
+function reloadDonPanel(maDons) {
+  const p = $('#don-detail');
+  if (!p || !isWide() || !S.selDon || !maDons.includes(S.selDon)) return;
+  const maDon = S.selDon; const req = (p._req = (p._req || 0) + 1);
+  nv('nv_xemdon', { maDon }).then((d) => { if (p._req === req && p.isConnected) renderOrder(p, d.don, d.thanhVien); }).catch(() => {});
+}
+/* Đóng chi tiết: trong bảng trượt thì đóng bảng, trong cột phải thì về trạng thái trống */
+function closeDetail(body) {
+  if (body.closest('.sheet-wrap')) return closeSheet();
+  if (body.id === 'don-detail') { S.selDon = null; body.innerHTML = DON_EMPTY; markSel('#don-list', null); }
+}
+
 /* ---------------- Khởi động ---------------- */
 document.addEventListener('DOMContentLoaded', () => {
   $('#login-form').addEventListener('submit', (e) => {
@@ -19,6 +41,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $$('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#refresh-btn').addEventListener('click', () => refreshAll(true));
+  // Kéo cửa sổ qua lại mốc máy tính/điện thoại: vẽ lại tab đang chia cột (không đụng tab đang nhập liệu)
+  const onWide = () => { if (S.shop && !$('#main').hidden && !sheetOpen() && (S.view === 'don' || S.view === 'khach')) go(S.view); };
+  if (WIDE.addEventListener) WIDE.addEventListener('change', onWide); else if (WIDE.addListener) WIDE.addListener(onWide);
   if (S.pin) enter().catch(() => showLogin()); else showLogin();
 });
 
@@ -100,6 +125,8 @@ function renderNhan() {
   const n = S.nhan;
   if (n.loai === 'vanglai') return renderVangLai();
   $('#v-nhan').innerHTML = `${pickupBar()}
+    <div class="cols2">
+    <div class="col">
     <div class="card">
       <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2></div>
       <div class="seg" id="loai-seg">
@@ -108,6 +135,8 @@ function renderNhan() {
       </div>
       <div id="kh-box" class="mt"></div>
     </div>
+    </div>
+    <div class="col">
     <div class="card">
       <div class="card-h"><h2><span class="step">2</span>Thông tin đơn</h2></div>
       <label class="field"><span>Dự kiến khách lấy đồ</span>
@@ -116,7 +145,9 @@ function renderNhan() {
       <label class="field"><span>Ghi chú <em>(đồ ố, rách sẵn, giặt riêng, để quên đồ trong túi…)</em></span>
         <textarea class="inp" id="nh-note" rows="2" placeholder="VD: 1 áo trắng giặt riêng, áo sơ mi ố cổ"></textarea></label>
     </div>
-    <button class="btn pri block lg mt" id="nh-tao" data-busy="Đang tạo đơn…">Tạo đơn nhận đồ</button>`;
+    <button class="btn pri block lg mt" id="nh-tao" data-busy="Đang tạo đơn…">Tạo đơn nhận đồ</button>
+    </div>
+    </div>`;
   $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
   const pad = (x) => String(x).padStart(2, '0');
   const toLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -359,6 +390,7 @@ function drawGiaoDo(body, st) {
   const giao = (no) => async () => {
     const d = await nv('nv_giaodo', { maKH: m.maKH, maDons: selected.map((o) => o.maDon), no });
     syncOrders(d.giao); applyOv(d.tongQuan);
+    reloadDonPanel(d.giao.map((o) => o.maDon));
     const ids = d.giao.map((o) => '#' + o.maDon).join(', ');
     if (d.giao.length) toast(`Đã giao ${ids} cho ${m.hoTen}` + (no ? ' (ghi nợ)' : ''), 'ok');
     box.innerHTML = `
@@ -378,21 +410,27 @@ function drawGiaoDo(body, st) {
   if (tn) tn.addEventListener('click', () => confirmTap(tn, 'Bấm lần nữa: khách đã trả ' + money(debt), () => busy(tn, async () => {
     for (const o of st.no) { const d = await nv('nv_no', { maDon: o.maDon, no: false }); syncOrders([d.don]); applyOv(d.tongQuan); }
     toast('Đã ghi nhận trả nợ ' + money(debt), 'ok');
+    reloadDonPanel(st.no.map((o) => o.maDon));
     st.no = []; drawGiaoDo(body, st);
   }).catch(() => {})));
 }
 
 /* ================== ĐƠN HÀNG ================== */
 function renderDon() {
-  $('#v-don').innerHTML = `${pickupBar()}
+  const wide = isWide();
+  const listCard = `
     <div class="card">
       <div class="row mb"><input class="inp grow" id="don-q" placeholder="Tìm số đơn, tên, SĐT…" value="${esc(S.q)}"></div>
       <div class="chips" id="don-chips"></div>
       <ul class="list" id="don-list"></ul>
     </div>`;
+  $('#v-don').innerHTML = pickupBar() + (wide
+    ? `<div class="split"><div class="split-l">${listCard}</div><div class="card panel" id="don-detail">${DON_EMPTY}</div></div>`
+    : listCard);
   $('#don-q').addEventListener('input', debounce((e) => { S.q = e.target.value; renderDonList(); }, 200));
   bindPickup();
   renderDonList();
+  if (wide && S.selDon) openOrder(S.selDon); // quay lại tab: mở lại đơn đang xem
 }
 
 /* Tên hiển thị: khách vãng lai có thể không nhập tên */
@@ -416,7 +454,7 @@ function renderDonList() {
   $$('#don-chips .chip').forEach((c) => c.addEventListener('click', () => { S.filter = c.dataset.f; renderDonList(); }));
   const list = filterOrders();
   $('#don-list').innerHTML = list.length ? list.slice(0, 300).map((o) => `
-    <li class="item" data-id="${o.maDon}">
+    <li class="item${isWide() && o.maDon === S.selDon ? ' sel' : ''}" data-id="${o.maDon}">
       <div class="no">#${o.maDon}</div>
       <div class="grow">
         <div class="ellip"><b>${esc(tenKH(o))}</b> <span class="badge ${o.loaiKhach === 'thanhvien' ? 'b-teal' : 'b-gray'}">${o.loaiKhach === 'thanhvien' ? 'TV' : 'Vãng lai'}</span></div>
@@ -431,12 +469,19 @@ function renderDonList() {
 }
 
 async function openOrder(maDon, edit) {
-  const body = openSheet('<div class="empty"><span class="spin"></span> Đang tải đơn…</div>', { wide: true });
+  const loading = '<div class="empty"><span class="spin"></span> Đang tải đơn…</div>';
+  // Máy tính, đang ở tab Đơn hàng và không có bảng nào mở: hiện ở cột phải
+  const panel = S.view === 'don' ? panelFor('don-detail') : null;
+  let body;
+  if (panel) { body = panel; body.innerHTML = loading; body.scrollTop = 0; S.selDon = maDon; markSel('#don-list', maDon); }
+  else body = openSheet(loading, { wide: true });
+  const req = (body._req = (body._req || 0) + 1); // bấm nhanh sang đơn khác: bỏ kết quả cũ
   try {
     const d = await nv('nv_xemdon', { maDon });
+    if (body._req !== req) return;
     upsertOrder(d.don);
     renderOrder(body, d.don, d.thanhVien, edit);
-  } catch (e) { body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (e) { if (body._req === req) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
 function orderHead(o) {
@@ -466,6 +511,7 @@ function billTable(o) {
 }
 
 function renderOrder(body, o, tv, edit) {
+  if (body.id === 'don-detail') { S.selDon = o.maDon; markSel('#don-list', o.maDon); }
   if (o.trangThai === 'dang_giat' || (edit && o.trangThai === 'cho_lay')) return renderCalc(body, o, tv);
   let actions = '';
   if (o.trangThai === 'cho_lay') {
@@ -593,7 +639,7 @@ function renderCalc(body, o, tv) {
   }).catch(() => {}));
   const c = $('#cancel', body);
   if (c) c.addEventListener('click', () => confirmTap(c, 'Bấm lần nữa để hủy đơn #' + o.maDon, () => busy(c, async () => {
-    const d = await nv('nv_huydon', { maDon: o.maDon }); upsertOrder(d.don); applyOv(d.tongQuan); closeSheet(); toast('Đã hủy đơn #' + o.maDon);
+    const d = await nv('nv_huydon', { maDon: o.maDon }); upsertOrder(d.don); applyOv(d.tongQuan); closeDetail(body); toast('Đã hủy đơn #' + o.maDon);
   }).catch(() => {})));
   const bk = $('#back', body); if (bk) bk.addEventListener('click', () => renderOrder(body, o, tv));
 }
@@ -666,7 +712,8 @@ function printReceipt(o, tv) {
 
 /* ================== KHÁCH HÀNG ================== */
 function renderKhach() {
-  $('#v-khach').innerHTML = `
+  const split = isWide() && S.khachTab === 'tv';
+  const card = `
     <div class="card">
       <div class="seg" id="kh-seg">
         <button data-t="tv" class="${S.khachTab === 'tv' ? 'on' : ''}">⭐ Thành viên</button>
@@ -674,8 +721,12 @@ function renderKhach() {
       </div>
       <div id="kh-body" class="mt"></div>
     </div>`;
+  $('#v-khach').innerHTML = split
+    ? `<div class="split"><div class="split-l">${card}</div><div class="card panel" id="kh-detail">${KH_EMPTY}</div></div>`
+    : card;
   $$('#kh-seg button').forEach((b) => b.addEventListener('click', () => { S.khachTab = b.dataset.t; renderKhach(); }));
   if (S.khachTab === 'tv') renderMembers(); else renderWalkins();
+  if (split && S.selKH) openMember(S.selKH); // quay lại tab: mở lại thành viên đang xem
 }
 
 async function renderMembers() {
@@ -692,7 +743,7 @@ function drawMembers() {
   const q = S.memberQ.trim().toLowerCase(); const qd = q.replace(/\D/g, ''); const N = S.shop.soLanTichLuy;
   const list = (S.members || []).filter((m) => !q || m.hoTen.toLowerCase().includes(q) || m.maKH.toLowerCase() === q || (qd.length >= 3 && m.sdt.includes(qd)));
   el.innerHTML = list.length ? list.map((m) => `
-    <li class="item" data-id="${esc(m.maKH)}">
+    <li class="item${isWide() && m.maKH === S.selKH ? ' sel' : ''}" data-id="${esc(m.maKH)}">
       <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
       <div class="grow"><b>${esc(m.hoTen)}</b> ${m.dangNo ? '<span class="badge b-red">Nợ</span>' : ''}<div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)} · ${m.soDon} đơn</div></div>
       <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${m.soLanTichLuy}/${N}`}</div>
@@ -716,7 +767,9 @@ function memberForm(m) {
     if (m) {
       const d = await nv('nv_suathanhvien', { maKH: m.maKH, hoTen: $('#f-ten').value, sdt: $('#f-sdt').value, email: $('#f-email').value, ghiChu: $('#f-note').value, datLaiMatKhau: $('#f-reset').checked });
       toast('Đã lưu' + (d.matKhauMoi ? ` · mật khẩu mới: ${d.matKhauMoi}` : ''), 'ok');
-      S.members = null; openMember(m.maKH);
+      S.members = null; S.selKH = m.maKH; closeSheet();
+      if (S.view === 'khach') renderKhach(); // tải lại danh sách (máy tính: tự mở lại ở cột phải)
+      if (!$('#kh-detail')) openMember(m.maKH);
     } else {
       const d = await nv('nv_taothanhvien', { hoTen: $('#f-ten').value, sdt: $('#f-sdt').value, email: $('#f-email').value });
       toast(`Đã tạo ${d.thanhVien.maKH} · mật khẩu app: ${d.matKhauMacDinh}` + (d.donDaGan ? ` · gắn ${d.donDaGan} đơn cũ` : ''), 'ok');
@@ -726,9 +779,15 @@ function memberForm(m) {
 }
 
 async function openMember(maKH) {
-  const body = openSheet('<div class="empty"><span class="spin"></span> Đang tải…</div>', { wide: true });
+  const loading = '<div class="empty"><span class="spin"></span> Đang tải…</div>';
+  const panel = S.view === 'khach' ? panelFor('kh-detail') : null;
+  let body;
+  if (panel) { body = panel; body.innerHTML = loading; body.scrollTop = 0; S.selKH = maKH; markSel('#m-list', maKH); }
+  else body = openSheet(loading, { wide: true });
+  const req = (body._req = (body._req || 0) + 1);
   try {
     const d = await nv('nv_khach', { maKH });
+    if (body._req !== req) return;
     const m = d.thanhVien; const N = S.shop.soLanTichLuy;
     const dots = Array.from({ length: N + 1 }, (_, i) => i < N ? `<span class="dot ${i < m.soLanTichLuy ? 'on' : ''}">${i < m.soLanTichLuy ? '✓' : ''}</span>` : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
     const debt = d.donHang.filter((o) => o.no).reduce((a, o) => a + o.thanhTien, 0);
@@ -749,7 +808,7 @@ async function openMember(maKH) {
           <div class="r">${statusBadge(o.trangThai)}${o.no ? ' <span class="badge b-red">Nợ</span>' : ''}<div class="small num mt-s">${o.thanhTien ? money(o.thanhTien) : ''}</div></div></li>`).join('') : '<li class="empty">Chưa có đơn.</li>'}</ul>`;
     $('#m-edit', body).addEventListener('click', () => memberForm(m));
     $$('.item', body).forEach((li) => li.addEventListener('click', () => openOrder(+li.dataset.id)));
-  } catch (e) { body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (e) { if (body._req === req) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
 async function renderWalkins() {
@@ -784,7 +843,7 @@ function renderGia() {
   const units = ['kg', 'cái', 'đôi', 'bộ', 'túi', 'lần', 'm²'];
   const draw = () => {
     $('#v-gia').innerHTML = `
-      <div class="card">
+      <div class="card gia-main">
         <div class="card-h"><h2>Bảng giá dịch vụ</h2><span class="tiny">Tắt = ẩn khỏi menu</span></div>
         <div id="svc-list">${rows.map((s, i) => `
           <div class="svc" data-i="${i}">
@@ -891,7 +950,7 @@ function renderBaoCao() {
   const now = new Date();
   if (!S.bc) S.bc = { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now), preset: 'thang' };
   $('#v-bc').innerHTML = `
-    <div class="card">
+    <div class="card bc-filter">
       <h2>Thống kê doanh thu</h2>
       <div class="field-row mt">
         <label class="field"><span>Từ ngày</span><input class="inp" type="date" id="bc-from" value="${S.bc.from}"></label>
@@ -967,25 +1026,25 @@ function drawBaoCao() {
   }).join('');
   const avg = days.length ? Math.round(tong / days.length) : 0;
   box.innerHTML = `
-    <div class="card" style="background:var(--pri);color:#fff">
+    <div class="card bc-total" style="background:var(--pri);color:#fff">
       <div class="small" style="opacity:.85">Tổng doanh thu ${from === to ? 'ngày ' + dm(from) : `từ ${dm(from)} đến ${dm(to)}/${to.slice(0, 4)}`}</div>
       <div style="font-size:32px;font-weight:800;margin-top:2px" class="num">${money(tong)}</div>
       <div class="small" style="opacity:.9">${soDon} đơn đã tính tiền · ${num(kg)} kg · trung bình ${money(avg)}/ngày</div>
     </div>
-    <div class="stats" style="margin-top:12px">
+    <div class="stats bc-stats" style="margin-top:12px">
       <div class="stat"><b>${money(tv)}</b><span>Từ thành viên</span></div>
       <div class="stat"><b>${money(vl)}</b><span>Từ khách vãng lai</span></div>
       <div class="stat"><b>${money(giam)}</b><span>Đã giảm (ưu đãi)</span></div>
       <div class="stat"><b style="color:${no ? 'var(--err)' : 'inherit'}">${money(no)}</b><span>Trong đó còn nợ</span></div>
     </div>
-    <div class="card">
+    <div class="card bc-chart${tong ? '' : ' full'}">
       <div class="row between"><h3 style="color:var(--pri-d);text-transform:uppercase;font-size:14px">Doanh thu theo ngày</h3>${tong ? `<span class="tiny">Cao nhất: ${dm(best)} · ${money(map[best].tien)}</span>` : ''}</div>
       ${tong ? `<div style="overflow-x:auto;margin-top:10px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block;width:100%;min-width:${days.length > 31 ? W : 560}px;height:auto">
         ${grid}${bars}</svg></div><p class="tiny">Chạm/rê chuột vào cột để xem số tiền và số đơn của ngày đó.</p>`
         : '<div class="empty">Chưa có doanh thu trong khoảng thời gian này.</div>'}
       <p class="hint">Doanh thu tính theo ngày bấm "Thanh toán" (cân & in phiếu). ${moi} đơn được nhận trong khoảng này.</p>
     </div>
-    ${tong ? `<div class="card"><h3>Chi tiết từng ngày</h3><table class="money-table mt-s">
+    ${tong ? `<div class="card bc-detail"><h3>Chi tiết từng ngày</h3><table class="money-table mt-s">
       ${days.filter((d) => map[d].don).reverse().map((d) => `<tr><td>${dm(d)} <span class="tiny">· ${map[d].don} đơn</span></td><td>${money(map[d].tien)}</td></tr>`).join('')}
       <tr class="total"><td>Tổng</td><td>${money(tong)}</td></tr></table></div>` : ''}`;
 }
@@ -996,12 +1055,14 @@ function renderVangLai() {
   const firstKg = activeSvcs().find((x) => x.donVi === 'kg') || activeSvcs()[0];
   const st = n.vl || (n.vl = { lines: [{ id: firstKg ? firstKg.id : '', soLuong: '' }] });
   $('#v-nhan').innerHTML = `${pickupBar()}
+    <div class="cols2">
+    <div class="col">
     <div class="card">
       <div class="seg" id="loai-seg">
         <button type="button" data-loai="thanhvien">⭐ Thành viên</button>
         <button type="button" data-loai="vanglai" class="on">🚶 Khách vãng lai</button>
       </div>
-      <div class="callout amber mt">Khách vãng lai: lúc nhận đồ <b>không cần tạo đơn</b>, chỉ cần ghi tên khách lên băng keo giấy dán túi đồ. Giặt xong, cân rồi nhập ở dưới để tính tiền & in phiếu thu.</div>
+      <div class="callout amber mt">Khách vãng lai: lúc nhận đồ <b>không cần tạo đơn</b>, chỉ cần ghi tên khách lên băng keo giấy dán túi đồ. Giặt xong, cân rồi nhập <span class="mobile-only">ở dưới</span><span class="desk-only">ở cột bên phải</span> để tính tiền & in phiếu thu.</div>
     </div>
     <div class="card">
       <div class="card-h"><h2><span class="step">1</span>Khách</h2></div>
@@ -1011,6 +1072,8 @@ function renderVangLai() {
         <label class="field"><span>Email <em>(không bắt buộc)</em></span><input class="inp" id="vl-email" type="email"></label>
       </div>
     </div>
+    </div>
+    <div class="col">
     <div class="card">
       <div class="card-h"><h2><span class="step">2</span>Dịch vụ & số cân</h2></div>
       <div id="vl-lines"></div>
@@ -1018,7 +1081,9 @@ function renderVangLai() {
       <div id="vl-sum"></div>
       <label class="field mt"><span>Ghi chú <em>(không bắt buộc)</em></span><input class="inp" id="vl-note"></label>
     </div>
-    <button class="btn pri block lg mt" id="vl-pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>`;
+    <button class="btn pri block lg mt" id="vl-pay" data-busy="Đang tính tiền…">💳 Thanh toán & in phiếu thu</button>
+    </div>
+    </div>`;
   $$('#loai-seg button').forEach((b) => b.addEventListener('click', () => { n.loai = b.dataset.loai; renderNhan(); }));
   bindPickup();
   const lineObjs = () => st.lines.map((l) => { const sv = svcById(l.id); const q = parseNum(l.soLuong); return sv ? { id: sv.id, gia: sv.gia, soLuong: q, thanhTien: Math.round(q * sv.gia) } : null; }).filter(Boolean);

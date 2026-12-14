@@ -269,3 +269,61 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .pickup .btn { flex: none; }
 .gd-o .check { align-items: flex-start; }
 .gd-o .check input { margin-top: 4px; }
+
+/* ============ MÁY TÍNH (màn hình rộng ≥ 1024px) ============
+   Thanh tab dọc bên trái, nội dung trải rộng, chia cột để đỡ cuộn.
+   Điện thoại / máy tính bảng dọc không bị ảnh hưởng. Không đụng CSS in phiếu thu. */
+.desk-only { display: none; }
+.split-l, .col { min-width: 0; }
+@media screen and (min-width: 1024px) {
+  .desk-only { display: inline; }
+  .mobile-only { display: none; }
+
+  /* Thanh trên + thanh tab dọc */
+  .topbar { height: 64px; padding: 0 22px; display: flex; align-items: center; }
+  .topbar-in { max-width: none; width: 100%; }
+  .nav {
+    top: 64px; bottom: 0; right: auto; width: 208px; display: block; overflow-y: auto;
+    border-top: 0; border-right: 1px solid var(--line); padding: 14px 12px;
+  }
+  .nav-in { flex-direction: column; gap: 4px; max-width: none; }
+  .nav button {
+    flex: none; flex-direction: row; justify-content: flex-start; gap: 12px;
+    padding: 11px 14px; font-size: 15px; border-radius: 11px; text-align: left;
+  }
+  .nav button .ic { font-size: 19px; width: 24px; text-align: center; }
+  .nav button:hover { background: var(--bg); color: var(--ink); }
+  .nav button.on { background: var(--pri-l); color: var(--pri-d); }
+
+  /* Vùng nội dung: rộng tối đa ~1480px, nằm giữa phần còn lại của màn hình */
+  .app { max-width: none; margin: 0 0 0 208px; padding: 2px max(24px, calc((100vw - 208px - 1480px) / 2)) 32px; }
+  .toast { bottom: 28px; left: calc(50% + 104px); }
+  .sheet.wide { max-width: 780px; }
+  .chips { flex-wrap: wrap; overflow: visible; }
+
+  /* Nhận đồ: 2 cột (khách | thông tin đơn / dịch vụ & tiền) */
+  .cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }
+
+  /* Đơn hàng, Thành viên: danh sách trái – chi tiết phải (cố định khi cuộn) */
+  .split { display: grid; grid-template-columns: minmax(380px, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+  .panel { position: sticky; top: 78px; max-height: calc(100vh - 92px); overflow-y: auto; padding: 20px 22px; }
+  .panel-empty { text-align: center; color: var(--ink2); padding: 72px 20px; }
+  .panel-empty .ic { font-size: 44px; line-height: 1; margin-bottom: 12px; opacity: .55; }
+  .panel-empty .small { margin-top: 4px; }
+  .list .item.sel { background: var(--pri-l); box-shadow: inset 3px 0 0 var(--pri); border-radius: 8px; }
+
+  /* Doanh thu: bộ lọc | tổng tiền ; 4 ô số liệu ; biểu đồ | bảng từng ngày */
+  #v-bc { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 18px; align-items: start; }
+  #bc-body { display: contents; }
+  #v-bc .bc-filter { grid-column: 1; }
+  #v-bc .bc-total { grid-column: 2; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+  #v-bc .bc-stats { grid-column: 1 / -1; }
+  #v-bc .bc-chart { grid-column: 1; }
+  #v-bc .bc-chart.full { grid-column: 1 / -1; }
+  #v-bc .bc-detail { grid-column: 2; max-height: 470px; overflow-y: auto; }
+
+  /* Bảng giá: bảng dịch vụ | giá tối thiểu ; Cài đặt: lưới 2 cột */
+  #v-gia { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 18px; align-items: start; }
+  #v-caidat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }
+  #v-caidat #cd-save { grid-column: 1 / -1; }
+}
