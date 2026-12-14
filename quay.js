@@ -10,6 +10,9 @@ const S = {
 const nv = (action, data = {}) => api(action, Object.assign({ pin: S.pin }, data));
 const svcById = (id) => S.services.find((s) => s.id === id);
 const activeSvcs = () => S.services.filter((s) => s.dangBan);
+/* Tích lũy chỉ cộng khi khách ĐÃ NHẬN ĐỒ. m.choCong = số đơn đã tính tiền, chờ khách lấy (sẽ cộng khi giao). */
+const tlNum = (m) => Math.min(m.soLanTichLuy, S.shop.soLanTichLuy);
+const tlCho = (m) => (m.choCong ? ` <span class="muted">(+${m.choCong} khi nhận đồ)</span>` : '');
 
 /* Màn hình máy tính (rộng ≥ 1024px): Đơn hàng & Thành viên chia 2 cột,
    chi tiết hiện ở cột phải thay vì bảng trượt đè lên. Điện thoại giữ nguyên. */
@@ -193,7 +196,7 @@ function renderKhBox() {
         <div class="grow">
           <b>${esc(m.hoTen)}</b> <span class="badge b-teal">${esc(m.maKH)}</span><br>
           <span class="small muted">${esc(m.sdt)} ${m.email ? '· ' + esc(m.email) : '· chưa có email'}</span>
-          <div class="small mt-s">${m.duocUuDai ? '🎁 <b style="color:var(--warn)">Đơn này được ưu đãi!</b>' : `Tích lũy: <b>${m.soLanTichLuy}/${N}</b> lần`}</div>
+          <div class="small mt-s">${m.duocUuDai ? '🎁 <b style="color:var(--warn)">Đơn này được ưu đãi!</b>' : `Tích lũy: <b>${tlNum(m)}/${N}</b> lần${tlCho(m)}`}</div>
         </div>
         <button class="btn sm" id="tv-doi">Đổi</button>
       </div>`;
@@ -246,7 +249,7 @@ function renderResults() {
     <li class="item" data-i="${i}">
       <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
       <div class="grow"><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)}</div></div>
-      <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${m.soLanTichLuy}/${N}`}</div>
+      <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${tlNum(m)}/${N}`}</div>
     </li>`).join('');
   $$('#tv-res .item').forEach((li) => li.addEventListener('click', () => { n.member = n.results[+li.dataset.i]; renderKhBox(); }));
   if (n.results.length === 1 && /^YHOUSE:/i.test($('#tv-q').value)) { n.member = n.results[0]; renderKhBox(); }
@@ -353,6 +356,17 @@ async function loadGiaoDo(body, maKH) {
   } catch (e) { box.innerHTML = `<div class="empty">${esc(/Không tìm thấy/.test(e.message) ? 'Không tìm thấy thành viên với mã này. Thử tìm theo tên + 3 số cuối.' : e.message)}</div>`; }
 }
 
+/* Giao nhiều đơn cùng lúc: tích lũy cộng khi giao, nên đơn sau có thể đủ điều kiện ưu đãi mà lúc tính tiền chưa đủ */
+function giaoGiftHint(st) {
+  const N = S.shop.soLanTichLuy; let count = st.m.soLanTichLuy; const flag = [];
+  st.cho.forEach((o) => {
+    if (count >= N && o.tichLuy !== 'doi') flag.push(o.maDon);
+    if (o.tichLuy === 'cho' && st.sel.has(o.maDon)) count++;
+  });
+  if (!flag.length) return '';
+  return `<div class="callout amber mt-s small">🎁 Khách đủ ${N} lần sau khi nhận các đơn trước, nhưng đơn ${flag.map((x) => '#' + x).join(', ')} chưa có ưu đãi (tính tiền lúc chưa đủ). Muốn áp: bỏ chọn đơn đó, giao các đơn còn lại, rồi mở đơn đó bấm <b>✏️ Sửa số cân</b> → Thanh toán lại.</div>`;
+}
+
 function drawGiaoDo(body, st) {
   const box = $('#gd-box', body); if (!box) return;
   const m = st.m;
@@ -374,6 +388,7 @@ function drawGiaoDo(body, st) {
           <div class="r"><b class="num">${money(o.thanhTien)}</b><div><a href="#" class="small" data-xem="${o.maDon}">Chi tiết</a></div></div>
         </li>`).join('')}</ul>
       <table class="money-table mt-s"><tr class="total"><td>Cần thu (${selected.length} đơn)</td><td>${money(total)}</td></tr></table>
+      ${giaoGiftHint(st)}
       <div class="btn-col mt">
         <button class="btn ok block lg" id="gd-ok" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>✅ Khách đã trả tiền & nhận đồ</button>
         <button class="btn warn block" id="gd-no" data-busy="Đang lưu…" ${selected.length ? '' : 'disabled'}>Khách lấy đồ nhưng chưa trả tiền (ghi nợ)</button>
@@ -510,6 +525,12 @@ function billTable(o) {
     <tr class="total"><td>Tổng cộng</td><td>${money(o.thanhTien)}</td></tr></table>`;
 }
 
+/* Khách vừa đủ lần (VD: đơn trước mới giao xong) mà đơn đang chờ lấy này chưa dùng ưu đãi → gợi ý sửa cân để áp */
+function giftHint(o, tv) {
+  if (!tv || o.loaiKhach !== 'thanhvien' || o.tichLuy === 'doi' || !tv.duocUuDai) return '';
+  return `<div class="callout amber mt">🎁 Khách <b>đã đủ ${S.shop.soLanTichLuy} lần</b> nhưng đơn này tính tiền lúc khách chưa đủ nên chưa có ưu đãi. Muốn áp ưu đãi: bấm <b>✏️ Sửa số cân</b> → Thanh toán lại <b>trước</b> khi giao.</div>`;
+}
+
 function renderOrder(body, o, tv, edit) {
   if (body.id === 'don-detail') { S.selDon = o.maDon; markSel('#don-list', o.maDon); }
   if (o.trangThai === 'dang_giat' || (edit && o.trangThai === 'cho_lay')) return renderCalc(body, o, tv);
@@ -525,7 +546,8 @@ function renderOrder(body, o, tv, edit) {
         <button class="btn grow" id="a-sua">✏️ Sửa số cân</button>
         ${o.email ? `<button class="btn grow" id="a-mail" data-busy="Đang gửi…">✉️ ${o.emailDaGui ? 'Gửi lại' : 'Gửi'} email</button>` : ''}
       </div>
-      <p class="hint">Trước khi giao đồ, hỏi khách số đơn hoặc quét mã thành viên để tránh giao nhầm.</p>`;
+      ${giftHint(o, tv)}
+      <p class="hint">Trước khi giao đồ, hỏi khách số đơn hoặc quét mã thành viên để tránh giao nhầm.${o.loaiKhach === 'thanhvien' && o.tichLuy === 'cho' ? ' Đơn này được cộng 1 lần tích lũy khi bấm giao đồ.' : ''}</p>`;
   } else if (o.trangThai === 'da_nhan') {
     actions = o.no ? `
       <div class="callout red mt">Khách đã lấy đồ nhưng <b>còn nợ ${money(o.thanhTien)}</b>.</div>
@@ -557,8 +579,8 @@ function previewReward(lines, sub, o, tv, apply) {
   const shop = S.shop; const N = shop.soLanTichLuy;
   if (!tv || o.loaiKhach !== 'thanhvien') return { giam: 0, text: '', eligible: false, count: 0 };
   let count = tv.soLanTichLuy;
-  if (o.tichLuy === 'cong') count = Math.max(0, count - 1);
-  else if (o.tichLuy === 'doi') count = N;
+  if (o.tichLuy === 'cong') count = Math.max(0, count - 1); // đơn cũ đã cộng lúc thanh toán → sửa cân sẽ hoàn tác
+  else if (o.tichLuy === 'doi') count += N;                  // sửa cân đơn đã dùng ưu đãi → trả lại N lần
   const eligible = count >= N;
   if (!eligible || !apply || !(shop.giaTriUuDai > 0)) return { giam: 0, text: '', eligible, count };
   if (shop.loaiUuDai === 'phantram') return { giam: Math.min(sub, Math.round(sub * shop.giaTriUuDai / 100)), text: `Ưu đãi lần thứ ${N + 1}: giảm ${shop.giaTriUuDai}%`, eligible, count };
@@ -611,9 +633,9 @@ function renderCalc(body, o, tv) {
     if (tv && o.loaiKhach === 'thanhvien') {
       if (r.eligible) {
         rw = `<label class="check callout amber mt"><input type="checkbox" id="apply" ${st.apply ? 'checked' : ''}>
-          <span>🎁 Khách đã giặt đủ ${N} lần – <b>áp dụng ưu đãi</b>${r.noKg ? '<br><span class="small">Cần có dịch vụ tính theo kg để tặng kg.</span>' : ''}</span></label>`;
+          <span>🎁 Khách đã nhận đồ đủ ${N} lần – <b>áp dụng ưu đãi</b>${r.noKg ? '<br><span class="small">Cần có dịch vụ tính theo kg để tặng kg.</span>' : ''}</span></label>`;
       } else {
-        rw = `<div class="hint mt">⭐ Thành viên: đơn này sẽ được tính thêm 1 lần tích lũy (${r.count} → ${Math.min(N, r.count + 1)}/${N})${S.shop.kgToiThieu > 0 ? ` nếu từ ${num(S.shop.kgToiThieu)}kg` : ''}.</div>`;
+        rw = `<div class="hint mt">⭐ Thành viên: khi khách <b>nhận đồ</b>, đơn này được cộng 1 lần tích lũy (hiện ${Math.min(N, r.count)}/${N}${tv.choCong && o.tichLuy !== 'cho' ? `, thêm ${tv.choCong} đơn khác đang chờ lấy` : ''})${S.shop.kgToiThieu > 0 ? ` nếu từ ${num(S.shop.kgToiThieu)}kg` : ''}.</div>`;
       }
     }
     $('#reward', body).innerHTML = rw;
@@ -644,6 +666,14 @@ function renderCalc(body, o, tv) {
   const bk = $('#back', body); if (bk) bk.addEventListener('click', () => renderOrder(body, o, tv));
 }
 
+/* Dòng tích lũy trên phiếu: số lần đã nhận đồ; đơn đang chờ lấy (tichLuy 'cho') ghi "+1 khi nhận đồ" */
+function receiptLoyalty(o, tv, N) {
+  const cho = o.tichLuy === 'cho' && o.trangThai === 'cho_lay';
+  const after = tv.soLanTichLuy + (cho ? 1 : 0);
+  if (cho) return `Tích lũy ${Math.min(tv.soLanTichLuy, N)}/${N} lần, +1 khi nhận đồ${after >= N ? ' – <b>lần sau được ưu đãi!</b>' : ''}`;
+  return `Tích lũy ${Math.min(tv.soLanTichLuy, N)}/${N} lần${tv.duocUuDai ? ' – <b>lần sau được ưu đãi!</b>' : ''}`;
+}
+
 /* --- Phiếu thu (bản gọn: tên + mã khách in to để tìm túi đồ trên kệ) --- */
 function receiptHTML(o, tv) {
   const sh = S.shop; const w58 = String(sh.khoGiay) === '58';
@@ -659,7 +689,7 @@ function receiptHTML(o, tv) {
   ].filter(Boolean).join(' · ');
   const adj = o.phuThu || o.giamGia;
   const foot = [
-    tv && o.loaiKhach === 'thanhvien' ? `Tích lũy ${tv.soLanTichLuy}/${N} lần${tv.duocUuDai ? ' – <b>lần sau được ưu đãi!</b>' : ''}` : '',
+    tv && o.loaiKhach === 'thanhvien' ? receiptLoyalty(o, tv, N) : '',
     esc(sh.loiCamOn || 'Cảm ơn quý khách!')
   ].filter(Boolean).join(' · ');
   return `<div class="receipt ${w58 ? 'w58' : ''}">
@@ -746,7 +776,7 @@ function drawMembers() {
     <li class="item${isWide() && m.maKH === S.selKH ? ' sel' : ''}" data-id="${esc(m.maKH)}">
       <div class="avatar">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
       <div class="grow"><b>${esc(m.hoTen)}</b> ${m.dangNo ? '<span class="badge b-red">Nợ</span>' : ''}<div class="small muted">${esc(m.maKH)} · ${esc(m.sdt)} · ${m.soDon} đơn</div></div>
-      <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${m.soLanTichLuy}/${N}`}</div>
+      <div class="r small">${m.duocUuDai ? '<span class="badge b-amber">🎁 Ưu đãi</span>' : `${tlNum(m)}/${N}`}</div>
     </li>`).join('') : `<li class="empty">${S.members && S.members.length ? 'Không tìm thấy.' : 'Chưa có thành viên nào.'}</li>`;
   $$('#m-list .item').forEach((li) => li.addEventListener('click', () => openMember(li.dataset.id)));
 }
@@ -789,7 +819,7 @@ async function openMember(maKH) {
     const d = await nv('nv_khach', { maKH });
     if (body._req !== req) return;
     const m = d.thanhVien; const N = S.shop.soLanTichLuy;
-    const dots = Array.from({ length: N + 1 }, (_, i) => i < N ? `<span class="dot ${i < m.soLanTichLuy ? 'on' : ''}">${i < m.soLanTichLuy ? '✓' : ''}</span>` : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
+    const dots = Array.from({ length: N + 1 }, (_, i) => i < N ? `<span class="dot ${i < m.soLanTichLuy ? 'on' : (i < m.soLanTichLuy + m.choCong ? 'wait' : '')}">${i < m.soLanTichLuy ? '✓' : ''}</span>` : `<span class="dot gift ${m.duocUuDai ? 'on' : ''}">🎁</span>`).join('');
     const debt = d.donHang.filter((o) => o.no).reduce((a, o) => a + o.thanhTien, 0);
     body.innerHTML = `
       <div class="row" style="padding-right:36px"><div class="avatar" style="width:52px;height:52px;font-size:20px">${esc((m.hoTen || '?').trim().split(' ').pop()[0] || '?')}</div>
@@ -798,7 +828,7 @@ async function openMember(maKH) {
       <div class="card" style="box-shadow:none;border:1.5px solid var(--line)">
         <div class="row between"><b>Tích lũy ưu đãi</b><span class="small muted">Đã đổi quà ${m.soLanDaDoi} lần</span></div>
         <div class="dots mt-s">${dots}</div>
-        <div class="small mt-s">${m.duocUuDai ? '🎁 <b>Đơn kế tiếp được ưu đãi.</b>' : `${m.soLanTichLuy}/${N} lần – còn ${N - m.soLanTichLuy} lần nữa.`} <span class="muted">${esc(rewardText(S.shop))}.</span></div>
+        <div class="small mt-s">${m.duocUuDai ? '🎁 <b>Đơn kế tiếp được ưu đãi.</b>' : `${tlNum(m)}/${N} lần – còn ${N - tlNum(m)} lần nữa.`}${m.choCong ? ` <b>+${m.choCong}</b> lần sẽ cộng khi khách nhận đồ (đơn đã tính tiền, chưa lấy).` : ''} <span class="muted">${esc(rewardText(S.shop))}. Chỉ tính đơn khách đã nhận đồ.</span></div>
       </div>
       ${debt ? `<div class="callout red mt">Đang nợ <b>${money(debt)}</b></div>` : ''}
       <div class="row between mt"><h3>Lịch sử giặt (${d.donHang.length})</h3><button class="btn sm" id="m-edit">✏️ Sửa thông tin</button></div>
@@ -926,6 +956,11 @@ function renderCaiDat() {
       </div>
     </div>
     <button class="btn pri block lg mt" id="cd-save" data-busy="Đang lưu…">Lưu cài đặt</button>
+    <div class="card" id="km-card">
+      <div class="card-h"><h2>🎉 Khuyến mãi nhỏ</h2><button class="btn pri sm" id="km-add">＋ Thêm chương trình</button></div>
+      <p class="hint" style="margin-top:4px">VD: "Giặt đồ tặng nước". Chương trình <b>đang bật và trong thời gian áp dụng</b> tự hiện thông báo trên app thành viên. Email chỉ gửi khi bấm <b>Gửi email</b> trong từng chương trình.</p>
+      <ul class="list mt-s" id="km-list"><li class="empty"><span class="spin"></span> Đang tải…</li></ul>
+    </div>
     <div class="card">
       <h2>App thành viên cho khách</h2>
       <p class="small muted">Gửi link này cho khách để đăng ký thành viên, lấy mã QR và xem lịch sử giặt:</p>
@@ -942,6 +977,98 @@ function renderCaiDat() {
   }).catch(() => {}));
   $('#copy-url').addEventListener('click', () => { navigator.clipboard?.writeText($('#cust-url').value).then(() => toast('Đã chép link'), () => $('#cust-url').select()); });
   $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_pin'); S.pin = ''; location.reload(); });
+  $('#km-add').addEventListener('click', () => kmForm(null));
+  loadKM();
+}
+
+/* ================== KHUYẾN MÃI NHỎ ================== */
+const KM_ST = {
+  chay: { t: 'Đang chạy', c: 'b-green' }, sap: { t: 'Sắp bắt đầu', c: 'b-blue' },
+  het: { t: 'Đã kết thúc', c: 'b-gray' }, tat: { t: 'Đang tắt', c: 'b-gray' }
+};
+const dmy = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+const kmRange = (k) => (k.batDau && k.ketThuc ? `${dmy(k.batDau)} – ${dmy(k.ketThuc)}` : k.ketThuc ? `đến ${dmy(k.ketThuc)}` : k.batDau ? `từ ${dmy(k.batDau)}` : 'không giới hạn ngày');
+
+async function loadKM() {
+  try { S.km = await nv('nv_km_ds'); drawKM(); }
+  catch (e) { const el = $('#km-list'); if (el) el.innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
+}
+
+function drawKM() {
+  const el = $('#km-list'); if (!el || !S.km) return;
+  const ds = S.km.ds;
+  el.innerHTML = ds.length ? ds.map((k) => `
+    <li class="item" data-id="${esc(k.id)}">
+      <div class="grow"><b>${esc(k.ten)}</b> <span class="badge ${KM_ST[k.trangThai].c}">${KM_ST[k.trangThai].t}</span>
+        <div class="small muted ellip">${esc(kmRange(k))}${k.moTa ? ' · ' + esc(k.moTa) : ''}</div>
+        <div class="tiny">✉️ Đã gửi email ${k.daGui} người${k.conLai && k.trangThai !== 'tat' && k.trangThai !== 'het' ? ` · còn ${k.conLai} người chưa nhận` : ''}</div></div>
+      <div class="r">›</div>
+    </li>`).join('') : '<li class="empty">Chưa có chương trình nào. Bấm "＋ Thêm chương trình".</li>';
+  $$('#km-list .item').forEach((li) => li.addEventListener('click', () => kmForm(S.km.ds.find((k) => k.id === li.dataset.id))));
+}
+
+function kmForm(k) {
+  const body = openSheet(`
+    <h2 style="padding-right:36px">${k ? 'Chương trình khuyến mãi' : 'Thêm chương trình khuyến mãi'}</h2>
+    <label class="field mt"><span>Tên chương trình</span><input class="inp" id="km-ten" maxlength="80" placeholder="VD: Giặt đồ tặng nước" value="${esc(k ? k.ten : '')}"></label>
+    <label class="field"><span>Mô tả <em>(khách sẽ đọc trên app và email)</em></span><textarea class="inp" id="km-mota" rows="3" maxlength="600" placeholder="VD: Mỗi đơn giặt từ 5kg được tặng 1 ly nước ép tại quầy.">${esc(k ? k.moTa : '')}</textarea></label>
+    <div class="field-row mt">
+      <label class="field"><span>Bắt đầu <em>(trống = ngay)</em></span><input class="inp" type="date" id="km-bd" value="${esc(k ? k.batDau : ymd(new Date()))}"></label>
+      <label class="field"><span>Kết thúc <em>(trống = không hạn)</em></span><input class="inp" type="date" id="km-kt" value="${esc(k ? k.ketThuc : '')}"></label>
+    </div>
+    <label class="check mt"><span class="switch"><input type="checkbox" id="km-bat" ${!k || k.bat ? 'checked' : ''}><span></span></span><span>Bật chương trình <span class="tiny">(tắt = ẩn khỏi app khách, không gửi email được)</span></span></label>
+    <button class="btn pri block lg mt" id="km-save" data-busy="Đang lưu…">Lưu</button>
+    <div id="km-send"></div>`, { wide: true });
+  drawKmSend(body, k);
+  $('#km-save', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const km = { id: k ? k.id : '', ten: $('#km-ten', body).value, moTa: $('#km-mota', body).value, batDau: $('#km-bd', body).value, ketThuc: $('#km-kt', body).value, bat: $('#km-bat', body).checked };
+    const ten = km.ten.trim();
+    if (!ten) throw new Error('Vui lòng nhập tên chương trình');
+    const before = new Set((S.km ? S.km.ds : []).map((x) => x.id));
+    S.km = await nv('nv_km_luu', { km });
+    drawKM();
+    const saved = k ? S.km.ds.find((x) => x.id === k.id) : S.km.ds.find((x) => !before.has(x.id)) || S.km.ds.find((x) => x.ten === ten);
+    toast(k ? 'Đã lưu chương trình' : 'Đã tạo chương trình' + (saved && saved.trangThai === 'chay' ? ' – đang hiện trên app thành viên' : ''), 'ok');
+    if (saved) { k = saved; $('h2', body).textContent = 'Chương trình khuyến mãi'; drawKmSend(body, k); }
+  }).catch(() => {}));
+}
+
+/* Khu vực gửi email của 1 chương trình: chỉ gửi khi bấm, bấm lần nữa để xác nhận (nêu số người nhận) */
+function drawKmSend(body, k) {
+  const box = $('#km-send', body); if (!box) return;
+  if (!k) { box.innerHTML = '<p class="hint mt">Lưu chương trình xong mới gửi email được.</p>'; return; }
+  const hm = S.km ? S.km.hanMucConLai : 0;
+  const canSend = k.trangThai === 'chay' || k.trangThai === 'sap';
+  const n = Math.min(k.conLai, hm);
+  box.innerHTML = `
+    <div class="card" style="box-shadow:none;border:1.5px solid var(--line);margin-top:16px">
+      <h3>✉️ Gửi email cho thành viên</h3>
+      <p class="small mt-s" style="margin-bottom:0">Đã gửi: <b>${k.daGui}</b> người${k.guiLanCuoi ? ` (lần cuối ${fmtTime(k.guiLanCuoi)})` : ''}. Chưa nhận: <b>${k.conLai}</b> người <span class="muted">(thành viên có email, không tắt nhận khuyến mãi)</span>.</p>
+      <p class="small" style="margin:4px 0 0">Hôm nay còn gửi được <b>${hm}</b> email khuyến mãi <span class="muted">(Gmail giới hạn ~100 email/ngày, đã chừa ${S.km ? S.km.duPhong : 10} email báo đồ giặt xong)</span>.</p>
+      ${!canSend ? `<div class="callout amber mt-s">Chương trình ${k.trangThai === 'tat' ? 'đang tắt' : 'đã kết thúc'} nên không gửi email được.</div>`
+        : !k.conLai ? '<div class="callout green mt-s">Tất cả thành viên có email đã nhận email chương trình này.</div>'
+        : !hm ? '<div class="callout amber mt-s">Hôm nay đã hết lượt gửi email. Ngày mai bấm gửi tiếp – người đã nhận sẽ không nhận lại.</div>'
+        : `<button class="btn pri block lg mt" id="km-go" data-busy="Đang gửi…">✉️ Gửi email cho ${n} thành viên</button>
+           ${k.conLai > hm ? `<p class="hint">Hôm nay gửi được ${hm}/${k.conLai} người. ${k.conLai - hm} người còn lại: ngày mai mở lại chương trình này bấm gửi tiếp (không gửi trùng).</p>` : ''}`}
+      <div id="km-prog"></div>
+    </div>`;
+  const go = $('#km-go', box);
+  if (go) go.addEventListener('click', () => confirmTap(go, `Bấm lần nữa để gửi email cho ${n} người`, () => busy(go, async () => {
+    let tong = 0; let last = null; const loi = [];
+    for (let vong = 0; vong < 20; vong++) {
+      const d = await nv('nv_km_gui', { id: k.id, apiUrl: window.API_URL || '' });
+      last = d; tong += d.daGuiLanNay; loi.push(...d.loi);
+      S.km = d.ds; S.km.hanMucConLai = d.hanMucConLai;
+      $('#km-prog', box).innerHTML = `<div class="hint">Đã gửi ${tong} email…</div>`;
+      if (!d.daGuiLanNay || !d.conLai || !d.hanMucConLai || d.loi.length) break;
+    }
+    drawKM();
+    k = S.km.ds.find((x) => x.id === k.id) || k;
+    drawKmSend(body, k);
+    const msg = `Đã gửi ${tong} email` + (last && last.conLai ? ` · còn ${last.conLai} người chưa nhận` : '');
+    toast(msg, tong ? 'ok' : 'err');
+    if (loi.length) $('#km-prog', box).innerHTML = `<div class="callout red mt-s small">Một số email lỗi: ${loi.map(esc).join('; ')}</div>`;
+  }).catch(() => {})));
 }
 
 /* ================== DOANH THU ================== */

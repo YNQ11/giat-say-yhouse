@@ -270,6 +270,18 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .gd-o .check { align-items: flex-start; }
 .gd-o .check input { margin-top: 4px; }
 
+/* Tích lũy: lần sẽ được cộng khi khách nhận đồ (đơn đã tính tiền, chờ lấy) */
+.dot.wait { border: 2px solid #f59e0b; background: #fffbeb; }
+
+/* Khuyến mãi nhỏ: thông báo trên app thành viên + công tắc trong ô chọn */
+.km-card { border: 1.5px solid #fcd34d; background: linear-gradient(180deg, #fffbeb, #fff 70%); }
+.km-item { border-top: 1px dashed var(--line); padding: 10px 0 2px; margin-top: 8px; }
+.row + .km-item { border-top: 0; margin-top: 4px; }
+.km-item.new b { color: var(--pri-d); }
+.check .switch { margin-top: 1px; }
+.nav button { position: relative; }
+.nav-dot { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--err, #dc2626); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+
 /* ============ MÁY TÍNH (màn hình rộng ≥ 1024px) ============
    Thanh tab dọc bên trái, nội dung trải rộng, chia cột để đỡ cuộn.
    Điện thoại / máy tính bảng dọc không bị ảnh hưởng. Không đụng CSS in phiếu thu. */
@@ -326,4 +338,5 @@ textarea.inp { resize: vertical; min-height: 64px; }
   #v-gia { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 18px; align-items: start; }
   #v-caidat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }
   #v-caidat #cd-save { grid-column: 1 / -1; }
+  #v-caidat #km-card { grid-column: 1 / -1; }
 }
