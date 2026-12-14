@@ -782,17 +782,27 @@ function drawBaoCao() {
   const max = Math.max(...vals, 1);
   const best = days.reduce((a, d) => (map[d].tien > (map[a] || { tien: -1 }).tien ? d : a), days[0]);
   const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
-  // biểu đồ cột SVG
-  const W = Math.max(320, days.length * 34), H = 220, padL = 8, padB = 34, padT = 26, bw = Math.min(26, (W - padL * 2) / days.length * 0.7);
-  const step = (W - padL * 2) / days.length;
-  const short = (n) => n >= 1e6 ? (Math.round(n / 1e5) / 10 + 'tr').replace('.', ',') : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
+  // biểu đồ cột SVG (trục tiền bên trái + đường kẻ ngang)
+  const short = (n) => n >= 1e6 ? (Math.round(n / 1e5) / 10 + ' tr').replace('.', ',') : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
+  const niceStep = (m) => { const raw = m / 5; const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+  const stepY = niceStep(max); const top = Math.ceil(max / stepY) * stepY || stepY; const ticks = Math.round(top / stepY);
+  const W = Math.max(720, days.length * 28), H = 320, padL = 58, padR = 12, padT = 18, padB = 34;
+  const cw = W - padL - padR, ch = H - padT - padB, slot = cw / days.length, bw = Math.min(46, slot * 0.42);
+  const labelEvery = Math.ceil(days.length / 16);
+  let grid = '';
+  for (let i = 0; i <= ticks; i++) {
+    const v = stepY * i, y = padT + ch - ch * v / top;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${i ? '#e5e7eb' : '#9ca3af'}"></line>
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="#6b7280">${short(v)}</text>`;
+  }
   const bars = days.map((d, i) => {
-    const v = map[d].tien, h = v ? Math.max(3, (H - padB - padT) * v / max) : 0;
-    const x = padL + i * step + (step - bw) / 2, y = H - padB - h;
+    const v = map[d].tien, h = ch * v / top;
+    const cx = padL + slot * i + slot / 2, x = cx - bw / 2, y = padT + ch - h;
     return `<g><title>${dm(d)}: ${money(v)} · ${map[d].don} đơn</title>
-      <rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${d === best && v ? 'var(--pri-d)' : 'var(--pri)'}"></rect>
-      ${v ? `<text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">${short(v)}</text>` : ''}
-      <text x="${x + bw / 2}" y="${H - padB + 16}" text-anchor="middle" font-size="10.5" fill="#64748b">${dm(d)}</text></g>`;
+      <rect x="${cx - slot / 2}" y="${padT}" width="${slot}" height="${ch}" fill="transparent"></rect>
+      ${v ? `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="var(--pri)"></rect>` : ''}
+      <line x1="${cx}" y1="${padT + ch}" x2="${cx}" y2="${padT + ch + 4}" stroke="#9ca3af"></line>
+      ${i % labelEvery === 0 ? `<text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#4b5563">${+d.slice(8, 10)}/${+d.slice(5, 7)}</text>` : ''}</g>`;
   }).join('');
   const avg = days.length ? Math.round(tong / days.length) : 0;
   box.innerHTML = `
@@ -808,9 +818,9 @@ function drawBaoCao() {
       <div class="stat"><b style="color:${no ? 'var(--err)' : 'inherit'}">${money(no)}</b><span>Trong đó còn nợ</span></div>
     </div>
     <div class="card">
-      <div class="row between"><h3>Doanh thu theo ngày</h3>${tong ? `<span class="tiny">Cao nhất: ${dm(best)} · ${money(map[best].tien)}</span>` : ''}</div>
-      ${tong ? `<div style="overflow-x:auto;margin-top:10px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;min-width:100%">
-        <line x1="0" y1="${H - padB}" x2="${W}" y2="${H - padB}" stroke="#e2e8f0"></line>${bars}</svg></div>`
+      <div class="row between"><h3 style="color:var(--pri-d);text-transform:uppercase;font-size:14px">Doanh thu theo ngày</h3>${tong ? `<span class="tiny">Cao nhất: ${dm(best)} · ${money(map[best].tien)}</span>` : ''}</div>
+      ${tong ? `<div style="overflow-x:auto;margin-top:10px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block;width:100%;min-width:${days.length > 31 ? W : 560}px;height:auto">
+        ${grid}${bars}</svg></div><p class="tiny">Chạm/rê chuột vào cột để xem số tiền và số đơn của ngày đó.</p>`
         : '<div class="empty">Chưa có doanh thu trong khoảng thời gian này.</div>'}
       <p class="hint">Doanh thu tính theo ngày bấm "Thanh toán" (cân & in phiếu). ${moi} đơn được nhận trong khoảng này.</p>
     </div>
