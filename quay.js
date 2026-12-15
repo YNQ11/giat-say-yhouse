@@ -160,7 +160,7 @@ async function enter() {
   applyBoot(d, true); saveBoot(d);
   $('#login').hidden = true; $('#main').hidden = false;
   renderHeader(); renderStats();
-  if (first) go(S.view); else { refreshView(); if (S.view === 'nhan') renderDatTruoc(); }
+  if (first) go(S.view); else { refreshView(); if (S.view === 'nhan') { renderDatTruoc(); henChipDots(); henMuc(); } }
 }
 
 /* Dữ liệu mới về: vẽ lại phần danh sách đang xem, không đụng ô đang nhập (Nhận đồ, Bảng giá, Cài đặt) */
@@ -201,7 +201,7 @@ async function refreshAll(showToast) {
     applyBoot(d, true); saveBoot(d);
     renderHeader(); renderStats();
     S.walkins = null;
-    if (S.view !== 'nhan') go(S.view); else renderDatTruoc();
+    if (S.view !== 'nhan') go(S.view); else { renderDatTruoc(); henChipDots(); henMuc(); }
     if (showToast) toast('Đã cập nhật dữ liệu mới nhất');
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -349,8 +349,9 @@ function renderNhan() {
   if (now.getHours() < 16) opts.push(['Chiều nay 17h', at(0, 17)]);
   if (now.getHours() < 19) opts.push(['Tối nay 20h', at(0, 20)]);
   opts.push(['Sáng mai 9h', at(1, 9)], ['Chiều mai 17h', at(1, 17)]);
-  const kg = () => (S.nguongKG ? S.khungGio : null);
-  $('#hen-chips').innerHTML = opts.map(([t, d], i) => `<button type="button" class="chip" data-i="${i}">${kg() ? dongDot(mucDong(d.getTime(), kg(), S.nguongKG)) : ''}${t}</button>`).join('');
+  S.henOpts = opts;
+  $('#hen-chips').innerHTML = opts.map(([t], i) => `<button type="button" class="chip" data-i="${i}">${t}</button>`).join('');
+  henChipDots();
   $$('#hen-chips .chip').forEach((c) => c.addEventListener('click', () => {
     $('#nh-hen').value = toLocal(opts[+c.dataset.i][1]);
     $$('#hen-chips .chip').forEach((x) => x.classList.toggle('on', x === c));
@@ -366,6 +367,16 @@ function renderNhan() {
   bindPickup();
   renderKhBox();
   renderPhotos();
+}
+
+/* Chấm màu mức độ đông trên các nút giờ hẹn nhanh (vẽ lại khi dữ liệu mới về) */
+function henChipDots() {
+  if (!S.nguongKG || !S.henOpts) return;
+  $$('#hen-chips .chip').forEach((c) => {
+    const o = S.henOpts[+c.dataset.i]; if (!o) return;
+    const old = $('.dong-dot', c); if (old) old.remove();
+    c.insertAdjacentHTML('afterbegin', dongDot(mucDong(o[1].getTime(), S.khungGio, S.nguongKG)));
+  });
 }
 
 /* Mức độ đông quanh giờ hẹn đang chọn (mỗi đơn giặt ~3 tiếng; đơn có giờ hẹn cách dưới 3 tiếng = giặt chồng nhau) */
