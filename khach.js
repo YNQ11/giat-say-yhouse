@@ -529,13 +529,7 @@ async function a2hsGo() {
       <p class="small mt">Hoặc chép link rồi dán vào ${isIOS() ? 'Safari' : 'Chrome'}:</p>
       <div class="row"><input class="inp grow" readonly value="${esc(url)}" id="a2hs-url"><button class="btn" id="a2hs-copy">Chép</button></div>`;
   } else if (isIOS()) {
-    html = `<h2>📲 Thêm vào màn hình chính</h2>
-      <ol class="a2hs-steps">
-        <li>Bấm nút <b>Chia sẻ</b> <span class="ios-share" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span> ở thanh dưới (Safari) hoặc trên thanh địa chỉ.</li>
-        <li>Kéo xuống, chọn <b>Thêm vào MH chính</b> (Add to Home Screen).</li>
-        <li>Bấm <b>Thêm</b> ở góc trên bên phải.</li>
-      </ol>
-      <p class="small muted">Biểu tượng <b>Y.HOUSE</b> sẽ xuất hiện trên màn hình chính, bấm vào là mở thẻ thành viên.</p>`;
+    return iosGuide();
   } else {
     html = `<h2>📲 Thêm vào màn hình chính</h2>
       <ol class="a2hs-steps">
@@ -649,4 +643,53 @@ async function offerBio() {
     try { await bioEnable(); } catch (err) { throw new Error(bioErr(err)); }
     closeSheet(); toast('Đã bật! Lần sau đăng nhập bằng ' + bioName(), 'ok');
   }).catch(() => {}));
+}
+
+
+/* ---------- Hướng dẫn iPhone/iPad: mũi tên nhấp nháy chỉ vào nút trên thanh Safari + hình từng bước ----------
+   - Safari iOS 26 trở lên (bố cục mặc định): nút ⋯ ở góc phải thanh địa chỉ dưới → Chia sẻ → Thêm vào MH chính.
+   - Safari iOS 18 trở xuống: nút Chia sẻ ở giữa thanh dưới.
+   - Chrome trên iPhone: nút Chia sẻ ở góc trên bên phải. */
+function iosGuide() {
+  const chrome = /CriOS/i.test(UA);
+  const sv = +((UA.match(/Version\/(\d+)/) || [])[1] || 0);
+  const moi = !chrome && sv >= 26; // Safari bố cục mới: Chia sẻ nằm trong nút ⋯
+  const vt = chrome ? 'top-right' : moi ? 'bottom-right' : 'bottom-center';
+  const HL = '#ff9f0a';
+  const shareIc = (x, y, c) => `<g transform="translate(${x - 9},${y - 11})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v12"/><path d="M5 6l4-4 4 4"/><path d="M2 10v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></g>`;
+  const ring = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${HL}" stroke-width="3" class="ig-pulse"/>`;
+  // Hình bước 1: thanh trình duyệt
+  const b1 = chrome
+    ? `<svg viewBox="0 0 260 64" class="ig-svg"><rect x="4" y="8" width="252" height="48" rx="12" fill="#f2f2f7"/><rect x="14" y="18" width="180" height="28" rx="8" fill="#fff"/><text x="26" y="37" font-size="12" fill="#8e8e93">ynq11.github.io</text>${shareIc(222, 33, '#007aff')}${ring(222, 32, 16)}</svg>`
+    : moi
+      ? `<svg viewBox="0 0 260 64" class="ig-svg"><rect x="4" y="8" width="252" height="48" rx="24" fill="#f2f2f7"/><text x="24" y="38" font-size="18" fill="#007aff">‹</text><rect x="44" y="16" width="164" height="32" rx="16" fill="#fff"/><text x="70" y="37" font-size="12" fill="#3c3c43">ynq11.github.io</text><text x="222" y="38" font-size="20" font-weight="700" fill="#007aff">⋯</text>${ring(230, 32, 16)}</svg>`
+      : `<svg viewBox="0 0 260 64" class="ig-svg"><rect x="4" y="8" width="252" height="48" rx="12" fill="#f2f2f7"/><text x="26" y="39" font-size="20" fill="#007aff">‹</text><text x="74" y="39" font-size="20" fill="#c7c7cc">›</text>${shareIc(130, 33, '#007aff')}<rect x="176" y="22" width="18" height="16" rx="3" fill="none" stroke="#007aff" stroke-width="2"/><rect x="220" y="22" width="16" height="16" rx="3" fill="none" stroke="#007aff" stroke-width="2"/>${ring(130, 32, 18)}</svg>`;
+  // Hình bước phụ (Safari mới): menu ⋯ → Chia sẻ
+  const bMenu = `<svg viewBox="0 0 260 92" class="ig-svg"><rect x="60" y="4" width="196" height="84" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="78" y="28" font-size="13" fill="#3c3c43">Dấu trang</text><line x1="72" y1="38" x2="244" y2="38" stroke="#e5e5ea"/><rect x="66" y="42" width="184" height="26" rx="8" fill="${HL}" opacity=".18"/><text x="78" y="60" font-size="13" font-weight="700" fill="#1c1c1e">Chia sẻ</text>${shareIc(232, 56, '#007aff')}<text x="78" y="82" font-size="13" fill="#3c3c43">Thêm vào mục ưa thích</text></svg>`;
+  // Hình bước 2: bảng Chia sẻ → Thêm vào MH chính
+  const b2 = `<svg viewBox="0 0 260 104" class="ig-svg"><rect x="4" y="4" width="252" height="96" rx="14" fill="#f2f2f7"/><rect x="14" y="12" width="232" height="24" rx="7" fill="#fff"/><text x="26" y="29" font-size="12" fill="#3c3c43">Sao chép</text><rect x="14" y="40" width="232" height="24" rx="7" fill="#fff"/><text x="26" y="57" font-size="12" fill="#3c3c43">Thêm vào danh sách đọc</text><rect x="14" y="68" width="232" height="26" rx="7" fill="#fff" stroke="${HL}" stroke-width="2.5"/><text x="26" y="86" font-size="12.5" font-weight="700" fill="#1c1c1e">Thêm vào MH chính</text><rect x="216" y="73" width="16" height="16" rx="4" fill="none" stroke="#1c1c1e" stroke-width="1.6"/><path d="M224 77v8M220 81h8" stroke="#1c1c1e" stroke-width="1.6"/></svg>`;
+  // Hình bước 3: bấm Thêm
+  const b3 = `<svg viewBox="0 0 260 92" class="ig-svg"><rect x="4" y="4" width="252" height="84" rx="14" fill="#f2f2f7"/><text x="18" y="28" font-size="12" fill="#007aff">Hủy</text><text x="130" y="28" font-size="12" font-weight="700" fill="#1c1c1e" text-anchor="middle">Thêm vào MH chính</text><rect x="206" y="12" width="44" height="24" rx="12" fill="${HL}" opacity=".2"/><text x="228" y="29" font-size="13" font-weight="700" fill="#007aff" text-anchor="middle">Thêm</text><image href="apple-touch-icon.png" x="18" y="44" width="34" height="34"/><text x="62" y="58" font-size="12.5" font-weight="700" fill="#1c1c1e">Y.HOUSE</text><text x="62" y="74" font-size="10.5" fill="#8e8e93">ynq11.github.io</text>${ring(228, 24, 22)}</svg>`;
+  const steps = [];
+  if (chrome) steps.push([b1, 'Bấm nút <b>Chia sẻ</b> ở góc <b>trên bên phải</b> thanh địa chỉ.']);
+  else if (moi) {
+    steps.push([b1, 'Bấm nút <b>⋯</b> ở bên phải thanh địa chỉ (dưới cùng màn hình).']);
+    steps.push([bMenu, 'Chọn <b>Chia sẻ</b>.']);
+  } else steps.push([b1, 'Bấm nút <b>Chia sẻ</b> ở <b>giữa thanh dưới</b> của Safari.']);
+  steps.push([b2, 'Kéo xuống, chọn <b>Thêm vào MH chính</b>.']);
+  steps.push([b3, `Bấm <b>Thêm</b>${moi ? ' (giữ bật “Mở dưới dạng ứng dụng web”)' : ''}. Xong!`]);
+  const ov = document.createElement('div');
+  ov.className = 'ig-ov' + (chrome ? ' top' : '');
+  ov.innerHTML = `<div class="ig-card" role="dialog" aria-label="Hướng dẫn thêm app vào màn hình chính">
+      <div class="row between"><b style="font-size:17px">📲 Thêm Y.HOUSE ra màn hình chính</b><button class="ig-x" aria-label="Đóng">✕</button></div>
+      <ol class="ig-steps">${steps.map(([svg, t], i) => `<li><div class="ig-n">${i + 1}</div><div class="grow">${svg}<div class="ig-t">${t}</div></div></li>`).join('')}</ol>
+      <p class="tiny" style="margin:8px 0 0">Không thấy “Thêm vào MH chính”? Kéo xuống cuối bảng Chia sẻ, bấm <b>Sửa tác vụ</b> rồi thêm nó vào.</p>
+      <button class="btn pri block mt-s ig-ok">Đã hiểu</button>
+    </div>
+    <div class="ig-arrow ${vt}" aria-hidden="true"><svg width="54" height="64" viewBox="0 0 54 64"><path d="M27 4v44" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M10 34l17 20 17-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${chrome ? 'Bấm Chia sẻ ở đây' : moi ? 'Bấm ⋯ ở đây' : 'Bấm Chia sẻ ở đây'}</span></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  $('.ig-x', ov).addEventListener('click', close);
+  $('.ig-ok', ov).addEventListener('click', close);
 }
