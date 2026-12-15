@@ -412,9 +412,8 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .bio-btn { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .bio-btn svg { flex: none; }
 
-/* ---- Hướng dẫn iPhone: lớp phủ + mũi tên nhấp nháy ---- */
-.ig-ov { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, .78); display: flex; justify-content: center; align-items: flex-start; padding: 10px 10px 112px; overflow-y: auto; }
-.ig-ov.top { padding: 96px 10px 16px; }
+/* ---- Hướng dẫn iPhone: lớp phủ + hình từng bước ---- */
+.ig-ov { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, .78); display: flex; justify-content: center; align-items: flex-start; padding: 10px 10px 24px; overflow-y: auto; }
 .ig-card { background: #fff; color: var(--ink, #0f172a); border-radius: 18px; padding: 12px 14px; width: 100%; max-width: 420px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
 .ig-x { border: 0; background: #f1f5f9; border-radius: 50%; width: 32px; height: 32px; font-size: 15px; cursor: pointer; }
 .ig-steps { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
@@ -424,14 +423,3 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .ig-t { font-size: 13.5px; margin-top: 2px; line-height: 1.35; }
 .ig-pulse { animation: igPulse 1.2s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
 @keyframes igPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(1.15); } }
-.ig-arrow { position: fixed; z-index: 1001; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; font-weight: 800; font-size: 14px; pointer-events: none; }
-.ig-arrow span { background: #ff9f0a; color: #1c1c1e; padding: 5px 12px; border-radius: 999px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-.ig-arrow svg path { stroke: #ff9f0a; }
-.ig-arrow svg { filter: drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
-.ig-arrow.bottom-center { left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); animation: igBounceDown 1s ease-in-out infinite; }
-.ig-arrow.bottom-right { right: 14px; bottom: calc(8px + env(safe-area-inset-bottom)); animation: igBounceDown 1s ease-in-out infinite; }
-.ig-arrow.bottom-center span, .ig-arrow.bottom-right span { order: -1; }
-.ig-arrow.top-right { right: 10px; top: calc(4px + env(safe-area-inset-top)); flex-direction: column-reverse; animation: igBounceUp 1s ease-in-out infinite; }
-.ig-arrow.top-right svg { transform: rotate(180deg); }
-@keyframes igBounceDown { 0%, 100% { margin-bottom: 0; opacity: 1; } 50% { margin-bottom: -12px; opacity: .7; } }
-@keyframes igBounceUp { 0%, 100% { margin-top: 0; opacity: 1; } 50% { margin-top: -12px; opacity: .7; } }

@@ -646,7 +646,7 @@ async function offerBio() {
 }
 
 
-/* ---------- Hướng dẫn iPhone/iPad: mũi tên nhấp nháy chỉ vào nút trên thanh Safari + hình từng bước ----------
+/* ---------- Hướng dẫn iPhone/iPad: hình minh họa từng bước (khoanh đúng nút cần bấm) ----------
    - Safari iOS 26 trở lên (bố cục mặc định): nút ⋯ ở góc phải thanh địa chỉ dưới → Chia sẻ → Thêm vào MH chính.
    - Safari iOS 18 trở xuống: nút Chia sẻ ở giữa thanh dưới.
    - Chrome trên iPhone: nút Chia sẻ ở góc trên bên phải. */
@@ -654,7 +654,6 @@ function iosGuide() {
   const chrome = /CriOS/i.test(UA);
   const sv = +((UA.match(/Version\/(\d+)/) || [])[1] || 0);
   const moi = !chrome && sv >= 26; // Safari bố cục mới: Chia sẻ nằm trong nút ⋯
-  const vt = chrome ? 'top-right' : moi ? 'bottom-right' : 'bottom-center';
   const HL = '#ff9f0a';
   const shareIc = (x, y, c) => `<g transform="translate(${x - 9},${y - 11})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v12"/><path d="M5 6l4-4 4 4"/><path d="M2 10v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></g>`;
   const ring = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${HL}" stroke-width="3" class="ig-pulse"/>`;
@@ -679,14 +678,13 @@ function iosGuide() {
   steps.push([b2, 'Kéo xuống, chọn <b>Thêm vào MH chính</b>.']);
   steps.push([b3, `Bấm <b>Thêm</b>${moi ? ' (giữ bật “Mở dưới dạng ứng dụng web”)' : ''}. Xong!`]);
   const ov = document.createElement('div');
-  ov.className = 'ig-ov' + (chrome ? ' top' : '');
+  ov.className = 'ig-ov';
   ov.innerHTML = `<div class="ig-card" role="dialog" aria-label="Hướng dẫn thêm app vào màn hình chính">
       <div class="row between"><b style="font-size:17px">📲 Thêm Y.HOUSE ra màn hình chính</b><button class="ig-x" aria-label="Đóng">✕</button></div>
       <ol class="ig-steps">${steps.map(([svg, t], i) => `<li><div class="ig-n">${i + 1}</div><div class="grow">${svg}<div class="ig-t">${t}</div></div></li>`).join('')}</ol>
       <p class="tiny" style="margin:8px 0 0">Không thấy “Thêm vào MH chính”? Kéo xuống cuối bảng Chia sẻ, bấm <b>Sửa tác vụ</b> rồi thêm nó vào.</p>
       <button class="btn pri block mt-s ig-ok">Đã hiểu</button>
-    </div>
-    <div class="ig-arrow ${vt}" aria-hidden="true"><svg width="54" height="64" viewBox="0 0 54 64"><path d="M27 4v44" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M10 34l17 20 17-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${chrome ? 'Bấm Chia sẻ ở đây' : moi ? 'Bấm ⋯ ở đây' : 'Bấm Chia sẻ ở đây'}</span></div>`;
+    </div>`;
   document.body.appendChild(ov);
   const close = () => ov.remove();
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
