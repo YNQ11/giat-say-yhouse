@@ -642,16 +642,15 @@ async function taoDon() {
   upsertOrder(o);
   if (S.ov) { S.ov.dangGiat++; S.ov.donHomNay++; renderStats(); }
   if (o.loaiKhach === 'vanglai') S.walkins = null;
-  // Băng keo ngắn gọn: số đơn – tên gọi + 3 số cuối SĐT, VD "13 – Trâm 567" (cả thành viên lẫn vãng lai) để tìm túi đồ nhanh, tránh trùng tên
-  const cuoi3 = String(o.sdtCuoi || String(o.sdt || (n.member && n.member.sdt) || '').replace(/\D/g, '').slice(-3));
-  const tenGoi = String(o.tenKhach || '').trim().split(/\s+/).pop() || ''; // tên gọi (chữ cuối), giống câu khách đọc trên app thành viên
+  // Băng keo: số đơn – tên ngắn, VD "13 – Trâm 567" (giống tên in trên phiếu thu)
+  const nhan = tenNgan(o, n.member && n.member.sdt);
   const body = openSheet(`
     <div class="center">
       <div class="muted">Đã tạo đơn${o.soAnh ? ` · ${o.soAnh} ảnh` : ' · không có ảnh'}</div>
       <div class="bignum mt-s">#${o.maDon}</div>
       <div class="muted mt-s">Ghi lên băng keo giấy dán túi đồ:</div>
-      <div class="tape">${o.maDon} – ${esc(tenGoi)}${cuoi3 ? ' ' + esc(cuoi3) : ''}</div>
-      ${tenGoi !== String(o.tenKhach || '').trim() ? `<div class="small muted">${esc(o.tenKhach)}</div>` : ''}
+      <div class="tape">${o.maDon} – ${esc(nhan)}</div>
+      ${nhan !== String(o.tenKhach || '').trim() ? `<div class="small muted">${esc(o.tenKhach)}</div>` : ''}
       ${o.henLay ? `<p class="mt">Hẹn khách lấy: <b>${fmtTime(o.henLay)}</b></p>` : ''}
       ${o.loaiKhach === 'vanglai' ? `<p class="small muted">Khách đến lấy: tìm "<b>${esc(o.tenKhach)} ${esc(o.sdtCuoi)}</b>" ở thanh Khách đến lấy đồ.</p>` : ''}
       <button class="btn pri block lg mt" id="ok-next">Xong – nhận đơn tiếp</button>
@@ -1239,6 +1238,13 @@ function dkQR() {
   return src;
 }
 
+/* Tên ngắn ghi trên băng keo và in trên phiếu thu: tên gọi (chữ cuối) + 3 số cuối SĐT, VD "Trâm 567" */
+function tenNgan(o, sdtPhu) {
+  const ten = String(o.tenKhach || '').trim().split(/\s+/).pop() || '';
+  const cuoi = String(o.sdtCuoi || String(o.sdt || sdtPhu || '').replace(/\D/g, '').slice(-3));
+  return [ten, cuoi].filter(Boolean).join(' ');
+}
+
 /* --- Phiếu thu (bản gọn: tên + mã khách in to để tìm túi đồ trên kệ) --- */
 function receiptHTML(o, tv) {
   const sh = S.shop; const w58 = String(sh.khoGiay) === '58';
@@ -1261,7 +1267,7 @@ function receiptHTML(o, tv) {
   return `<div class="receipt ${w58 ? 'w58' : ''}">
     <div class="rhead"><img src="logo.png" alt=""><span>${esc(sh.tenTiem)}</span><span class="rtag">PHIẾU THU</span></div>
     ${shopLine ? `<div class="rshop">${shopLine}</div>` : ''}
-    ${o.tenKhach ? `<div class="rname">${esc(o.tenKhach)}</div>` : ''}
+    ${o.tenKhach ? `<div class="rname">${esc(tenNgan(o))}</div>` : ''}
     <div class="rcode${o.tenKhach ? '' : ' rtop'}">${tvien
       ? `<span class="rkh">${esc(o.maKH)}</span><span class="rdon">Đơn #${o.maDon}</span>`
       : `<span class="rkh">#${o.maDon}</span><span class="rdon">Vãng lai</span>`}</div>
