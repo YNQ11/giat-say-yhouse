@@ -140,3 +140,28 @@ function goiYVang(fromMs, minMs, khung, nguong) {
 }
 const toLocalInput = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 16);
 const fromLocalInput = (v) => (v ? new Date(v + ':00+07:00').getTime() : NaN);
+
+/* ---------- Tự đồng bộ giữa các máy ----------
+   Hỏi máy chủ "số phiên bản dữ liệu" (rất nhẹ) mỗi vài giây khi app đang mở trên màn hình.
+   Số đổi (máy khác vừa tạo đơn, thanh toán, khách đặt trước…) → gọi onChange để tải lại dữ liệu.
+   Đang gõ chữ hoặc đang mở hộp thoại thì để lần sau, không làm mất thao tác. */
+function startSync(onChange, ms) {
+  let last = null; let busyNow = false; let pending = false;
+  const typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+  const tick = async () => {
+    if (document.hidden || busyNow) return;
+    busyNow = true;
+    try {
+      if (!pending) {
+        const d = await api('ver');
+        if (last !== null && d.v !== last) pending = true;
+        last = d.v;
+      }
+      if (pending && !typing() && !$('.sheet-wrap')) { pending = false; await onChange(); }
+    } catch (e) { /* mạng chập chờn: thử lại lần sau */ }
+    busyNow = false;
+  };
+  setInterval(tick, ms || 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  tick();
+}

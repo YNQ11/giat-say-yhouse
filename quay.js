@@ -156,11 +156,21 @@ async function enter() {
     throw e;
   }
   localStorage.setItem('yh_pin', S.pin);
+  if (!S.syncOn) { S.syncOn = true; startSync(syncNow, 12000); }
   const first = $('#main').hidden;
   applyBoot(d, true); saveBoot(d);
   $('#login').hidden = true; $('#main').hidden = false;
   renderHeader(); renderStats();
   if (first) go(S.view); else { refreshView(); if (S.view === 'nhan') { renderDatTruoc(); henChipDots(); henMuc(); } }
+}
+
+/* Máy khác vừa thay đổi dữ liệu: tải lại ở nền, chỉ vẽ lại danh sách / số liệu (không đụng ô đang nhập) */
+async function syncNow() {
+  if (!S.pin || $('#main').hidden) return;
+  const d = await fetchBoot();
+  applyBoot(d, true); saveBoot(d);
+  renderStats(); refreshView();
+  if (S.view === 'nhan') { renderDatTruoc(); henChipDots(); henMuc(); }
 }
 
 /* Dữ liệu mới về: vẽ lại phần danh sách đang xem, không đụng ô đang nhập (Nhận đồ, Bảng giá, Cài đặt) */

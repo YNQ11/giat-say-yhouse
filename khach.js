@@ -28,6 +28,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $$('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#refresh-btn').addEventListener('click', () => load(true).catch(() => {}));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K.token && K.me) load().catch(() => {}); });
+  // Tự cập nhật khi tiệm thay đổi dữ liệu (đồ giặt xong, đơn mới…) – hỏi nhẹ mỗi 20 giây khi app đang mở
+  startSync(() => (K.token && K.me ? load() : null), 20000);
 
   // Mở app: hiện ngay thẻ & đơn lần trước (lưu trên máy), đồng thời tải bản mới
   const c = K.token ? readCache() : null;
