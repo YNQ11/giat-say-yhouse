@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   // Quét QR đăng ký trên phiếu thu (?dk=1): mở sẵn tab Đăng ký
   if (/[?&]dk=/.test(location.search)) { $('#auth-seg [data-t="up"]').click(); history.replaceState(null, '', location.pathname); }
+  $('#qmk-link').addEventListener('click', (e) => { e.preventDefault(); openQuenMK($('#f-in').sdt.value); });
   $$('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#refresh-btn').addEventListener('click', () => load(true).catch(() => {}));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K.token && K.me) load().catch(() => {}); });
@@ -81,6 +82,51 @@ function askChangePw(oldPw) {
     closeSheet(); toast('Đã đổi mật khẩu. Lần sau đăng nhập bằng mật khẩu mới nhé!', 'ok');
     go(K.view);
   }).catch(() => {}));
+}
+
+/* ---------- Quên mật khẩu: mã 6 số gửi về email của tài khoản ----------
+   Máy chủ luôn trả cùng 1 câu (không cho biết SĐT có phải thành viên / có email hay không). */
+function openQuenMK(sdt0) {
+  let sdt = String(sdt0 || '').replace(/\D/g, ''); let cho = 0; let timer = null;
+  const body = openSheet(`
+    <h2>🔑 Lấy lại mật khẩu</h2>
+    <div id="qmk-b1">
+      <p class="small muted">Nhập số điện thoại đã đăng ký. Nếu tài khoản có email, tiệm sẽ gửi <b>mã 6 số</b> vào email đó.</p>
+      <label class="field mt"><span>Số điện thoại</span><input class="inp" id="qmk-sdt" inputmode="tel" autocomplete="tel" value="${esc(sdt)}"></label>
+      <button class="btn pri block lg mt" id="qmk-gui" data-busy="Đang gửi mã…">Gửi mã qua email</button>
+    </div>
+    <div id="qmk-b2" hidden>
+      <div class="callout small" id="qmk-note"></div>
+      <label class="field mt"><span>Mã 6 số trong email</span><input class="inp center" id="qmk-ma" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px"></label>
+      <label class="field"><span>Mật khẩu mới <em>(ít nhất 6 ký tự)</em></span><input class="inp" id="qmk-mk" type="password" autocomplete="new-password" minlength="6"></label>
+      <label class="field"><span>Nhập lại mật khẩu mới</span><input class="inp" id="qmk-mk2" type="password" autocomplete="new-password" minlength="6"></label>
+      <button class="btn pri block lg mt" id="qmk-doi" data-busy="Đang đổi…">Đặt mật khẩu mới</button>
+      <button class="btn ghost block mt-s" id="qmk-lai">Gửi lại mã</button>
+    </div>
+    <p class="tiny center mt">Tài khoản chưa có email? Ra quầy nhờ nhân viên đặt lại mật khẩu giúp bạn.</p>`, { sticky: true });
+  body.closest('.sheet-wrap')._onClose = () => clearInterval(timer);
+  const lai = $('#qmk-lai', body);
+  const dem = () => { clearInterval(timer); cho = 60; const t = () => { lai.disabled = cho > 0; lai.textContent = cho > 0 ? `Gửi lại mã (${cho}s)` : 'Gửi lại mã'; cho--; if (cho < 0) clearInterval(timer); }; t(); timer = setInterval(t, 1000); };
+  const gui = async () => {
+    sdt = $('#qmk-sdt', body).value.replace(/\D/g, '');
+    if (sdt.length < 9 || sdt.length > 11) throw new Error('Nhập đúng số điện thoại đã đăng ký');
+    const d = await api('kh_quenmk_guima', { sdt });
+    $('#qmk-b1', body).hidden = true; $('#qmk-b2', body).hidden = false;
+    $('#qmk-note', body).innerHTML = `Nếu SĐT <b>${esc(sdt)}</b> là thành viên và có email, mã đã được gửi tới email đó (hiệu lực ${d.phut || 10} phút). Kiểm tra cả thư mục <b>Spam / Quảng cáo</b> nhé.`;
+    dem(); setTimeout(() => $('#qmk-ma', body).focus(), 50);
+  };
+  $('#qmk-gui', body).addEventListener('click', (e) => busy(e.currentTarget, gui).catch(() => {}));
+  lai.addEventListener('click', () => busy(lai, gui).catch(() => {}));
+  $('#qmk-doi', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const ma = $('#qmk-ma', body).value.replace(/\D/g, ''); const mk = $('#qmk-mk', body).value;
+    if (ma.length !== 6) throw new Error('Nhập đủ 6 số của mã');
+    if (mk.length < 6) throw new Error('Mật khẩu mới cần ít nhất 6 ký tự');
+    if (mk !== $('#qmk-mk2', body).value) throw new Error('Hai lần nhập mật khẩu mới chưa giống nhau');
+    const d = await api('kh_quenmk_doi', { sdt, ma, matKhauMoi: mk });
+    clearInterval(timer); closeSheet();
+    setToken(d.token); await load(); toast('Đã đặt mật khẩu mới và đăng nhập!', 'ok');
+  }).catch(() => {}));
+  if (sdt.length >= 9) setTimeout(() => $('#qmk-gui', body).focus(), 50); else setTimeout(() => $('#qmk-sdt', body).focus(), 50);
 }
 
 /* ---------- Khuyến mãi: đánh dấu đã xem (lưu trên máy của khách) ---------- */
@@ -387,6 +433,7 @@ function renderGia() {
 function renderTk() {
   const m = K.me;
   $('#v-tk').innerHTML = `
+    ${m.email ? '' : '<div class="callout amber mt small">📧 Thêm <b>email</b> để nhận báo đồ giặt xong và <b>tự lấy lại mật khẩu</b> khi quên.</div>'}
     <div class="card">
       <h2>Thông tin của bạn</h2>
       <label class="field mt"><span>Họ tên</span><input class="inp" id="t-ten" value="${esc(m.hoTen)}"></label>
