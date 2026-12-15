@@ -642,14 +642,16 @@ async function taoDon() {
   upsertOrder(o);
   if (S.ov) { S.ov.dangGiat++; S.ov.donHomNay++; renderStats(); }
   if (o.loaiKhach === 'vanglai') S.walkins = null;
-  // Băng keo: số đơn – tên – 3 số cuối SĐT (cả thành viên lẫn vãng lai) để tìm túi đồ nhanh, tránh trùng tên
+  // Băng keo ngắn gọn: số đơn – tên gọi + 3 số cuối SĐT, VD "13 – Trâm 567" (cả thành viên lẫn vãng lai) để tìm túi đồ nhanh, tránh trùng tên
   const cuoi3 = String(o.sdtCuoi || String(o.sdt || (n.member && n.member.sdt) || '').replace(/\D/g, '').slice(-3));
+  const tenGoi = String(o.tenKhach || '').trim().split(/\s+/).pop() || ''; // tên gọi (chữ cuối), giống câu khách đọc trên app thành viên
   const body = openSheet(`
     <div class="center">
       <div class="muted">Đã tạo đơn${o.soAnh ? ` · ${o.soAnh} ảnh` : ' · không có ảnh'}</div>
       <div class="bignum mt-s">#${o.maDon}</div>
       <div class="muted mt-s">Ghi lên băng keo giấy dán túi đồ:</div>
-      <div class="tape">${o.maDon} – ${esc(o.tenKhach)}${cuoi3 ? ' – ' + esc(cuoi3) : ''}</div>
+      <div class="tape">${o.maDon} – ${esc(tenGoi)}${cuoi3 ? ' ' + esc(cuoi3) : ''}</div>
+      ${tenGoi !== String(o.tenKhach || '').trim() ? `<div class="small muted">${esc(o.tenKhach)}</div>` : ''}
       ${o.henLay ? `<p class="mt">Hẹn khách lấy: <b>${fmtTime(o.henLay)}</b></p>` : ''}
       ${o.loaiKhach === 'vanglai' ? `<p class="small muted">Khách đến lấy: tìm "<b>${esc(o.tenKhach)} ${esc(o.sdtCuoi)}</b>" ở thanh Khách đến lấy đồ.</p>` : ''}
       <button class="btn pri block lg mt" id="ok-next">Xong – nhận đơn tiếp</button>
