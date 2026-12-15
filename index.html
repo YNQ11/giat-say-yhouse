@@ -8,7 +8,9 @@
   <meta name="apple-mobile-web-app-title" content="Y.HOUSE">
   <title>Thành viên – GIẶT SẤY Y.HOUSE</title>
   <link rel="icon" type="image/png" href="logo-badge.png">
-  <link rel="apple-touch-icon" href="logo-icon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,6 +21,7 @@
     <img class="logo" src="logo.png" alt="Yhouse Wash &amp; Juice">
     <h1 class="center" style="font-size:20px" id="auth-shop">GIẶT SẤY Y.HOUSE</h1>
     <p class="center muted small" style="margin:4px 0 16px">Thẻ thành viên · theo dõi đồ giặt · nhận ưu đãi</p>
+    <div id="bio-login"></div>
     <div class="seg" id="auth-seg">
       <button type="button" data-t="in" class="on">Đăng nhập</button>
       <button type="button" data-t="up">Đăng ký</button>
@@ -38,6 +41,7 @@
       <label class="check mt"><input type="checkbox" name="dongy" required><span class="small">Tôi đồng ý để tiệm lưu họ tên, SĐT, email và lịch sử giặt để quản lý đơn, tính ưu đãi và gửi thông báo.</span></label>
       <button class="btn pri block lg mt" data-busy="Đang đăng ký…">Đăng ký thành viên</button>
     </form>
+    <div id="a2hs-auth" class="mt"></div>
   </div>
 </div>
 

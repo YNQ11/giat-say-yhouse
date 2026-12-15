@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const d = await api('kh_dangnhap', { sdt: f.sdt.value, matKhau: f.mk.value });
       setToken(d.token); await load(); toast('Chào ' + d.thanhVien.hoTen + '!', 'ok');
       if (d.thanhVien.mkMacDinh) askChangePw(f.mk.value); // tài khoản tiệm tạo tại quầy: nhắc đổi mật khẩu ban đầu
+      else offerBio();
       f.mk.value = '';
     }).catch(() => {});
   });
@@ -45,6 +46,7 @@ function setToken(t) {
 let shopAsked = false;
 function showAuth() {
   $('#main').hidden = true; $('#auth').hidden = false;
+  drawA2hs($('#a2hs-auth'), true); drawBioLogin();
   if (!shopAsked) { shopAsked = true; api('public_info').then((d) => { $('#auth-shop').textContent = d.cuaHang.tenTiem; }).catch(() => {}); }
 }
 function showMain() {
@@ -235,6 +237,7 @@ function renderThe() {
       ${s.kgToiThieu > 0 ? `<p class="tiny">Mỗi đơn từ ${num(s.kgToiThieu)}kg được tính 1 lần.</p>` : ''}
     </div>
 
+    <div id="a2hs-the"></div>
     ${datTruocBlock()}
 
     <div class="card">
@@ -251,7 +254,7 @@ function renderThe() {
           ${o.trangThai === 'cho_lay' ? nhanBtn(o) : ''}
         </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
     </div>`;
-  bindNhan($('#v-the')); bindAnh($('#v-the')); bindDatTruoc($('#v-the'));
+  bindNhan($('#v-the')); bindAnh($('#v-the')); bindDatTruoc($('#v-the')); drawA2hs($('#a2hs-the'), false);
   const mk = $('#mk-doi'); if (mk) mk.addEventListener('click', () => askChangePw(''));
   const ks = $('#km-seen'); if (ks) ks.addEventListener('click', () => { markSeen(K.promos.map((p) => p.id)); renderThe(); });
   const qrEl = $('#qr');
@@ -451,8 +454,10 @@ function renderTk() {
       <label class="field"><span>Mật khẩu mới</span><input class="inp" id="p-new" type="password" autocomplete="new-password" minlength="6"></label>
       <button class="btn block mt" id="p-save" data-busy="Đang đổi…">Đổi mật khẩu</button>
     </div>
+    <div class="card" id="bio-card" hidden></div>
     <button class="btn danger block mt" id="logout">Đăng xuất</button>
     <p class="tiny center mt">Mẹo: trên điện thoại, chọn "Thêm vào Màn hình chính" để mở app nhanh như ứng dụng.</p>`;
+  drawBioCard();
   $('#t-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     K.me = await api('kh_capnhat', { token: K.token, hoTen: $('#t-ten').value, email: $('#t-email').value, nhanKM: $('#t-km').checked });
     toast('Đã lưu thông tin', 'ok');
@@ -469,4 +474,179 @@ function renderTk() {
     setToken(d.token); K.me.mkMacDinh = false; $('#p-old').value = ''; $('#p-new').value = ''; toast('Đã đổi mật khẩu', 'ok');
   }).catch(() => {}));
   $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_token'); localStorage.removeItem(CACHE_KEY); location.reload(); });
+}
+
+
+/* ================== THÊM APP RA MÀN HÌNH CHÍNH ==================
+   - Android (Chrome, Samsung Internet…): bắt sự kiện beforeinstallprompt → nút "Cài app" mở hộp cài của máy.
+   - iPhone/iPad: Safari không cho nút tự cài → hiện hướng dẫn 3 bước (Chia sẻ → Thêm vào MH chính).
+   - Mở trong Zalo / Facebook / Messenger (quét QR bằng Zalo hay gặp): hướng dẫn mở bằng trình duyệt trước.
+   - Đã mở từ màn hình chính (chế độ app) thì không hiện gì. Khách bấm "Để sau" → ẩn 14 ngày. */
+let a2hsPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); a2hsPrompt = e; refreshA2hs(); });
+window.addEventListener('appinstalled', () => { a2hsPrompt = null; try { localStorage.setItem('yh_a2hs_xong', '1'); } catch (e) { /* */ } refreshA2hs(); toast('Đã thêm app vào màn hình chính!', 'ok'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+const UA = navigator.userAgent || '';
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const inAppName = () => (/Zalo/i.test(UA) ? 'Zalo' : /FBAN|FBAV|FB_IAB|Messenger/i.test(UA) ? 'Facebook' : /Instagram/i.test(UA) ? 'Instagram' : /TikTok|musical_ly/i.test(UA) ? 'TikTok' : '');
+function a2hsHidden() {
+  if (isStandalone()) return true;
+  try {
+    if (localStorage.getItem('yh_a2hs_xong')) return true;
+    return Date.now() < +(localStorage.getItem('yh_a2hs_an') || 0);
+  } catch (e) { return false; }
+}
+function drawA2hs(box, compact) {
+  if (!box) return;
+  if (a2hsHidden()) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="a2hs ${compact ? 'compact' : ''}">
+    <img src="apple-touch-icon.png" alt="" class="a2hs-ic">
+    <div class="grow"><b>Thêm app ra màn hình chính</b><div class="small">Mở thẻ thành viên nhanh như ứng dụng, không cần quét mã lại.</div></div>
+    <div class="a2hs-btns"><button class="btn pri sm a2hs-go">${a2hsPrompt ? 'Cài app' : 'Thêm'}</button><button class="a2hs-x" aria-label="Để sau">✕</button></div>
+  </div>`;
+  $('.a2hs-go', box).addEventListener('click', a2hsGo);
+  $('.a2hs-x', box).addEventListener('click', () => { try { localStorage.setItem('yh_a2hs_an', String(Date.now() + 14 * 864e5)); } catch (e) { /* */ } refreshA2hs(); });
+}
+function refreshA2hs() { drawA2hs($('#a2hs-auth'), true); drawA2hs($('#a2hs-the'), false); }
+async function a2hsGo() {
+  if (a2hsPrompt) {
+    const p = a2hsPrompt; a2hsPrompt = null;
+    p.prompt();
+    try { const r = await p.userChoice; if (r && r.outcome === 'accepted') localStorage.setItem('yh_a2hs_xong', '1'); } catch (e) { /* */ }
+    refreshA2hs(); return;
+  }
+  const app = inAppName(); const url = location.origin + location.pathname;
+  let html;
+  if (app) {
+    html = `<h2>📲 Mở bằng trình duyệt trước</h2>
+      <p class="small">Bạn đang mở trong <b>${app}</b> – ${app} không cho thêm vào màn hình chính.</p>
+      <ol class="a2hs-steps">
+        <li>Bấm nút <b>⋯</b> (hoặc <b>⋮</b>) ở góc trên bên phải.</li>
+        <li>Chọn <b>${isIOS() ? 'Mở bằng Safari' : 'Mở bằng trình duyệt'}</b>.</li>
+        <li>Trong trình duyệt, bấm lại nút <b>Thêm</b> trên app này.</li>
+      </ol>
+      <p class="small mt">Hoặc chép link rồi dán vào ${isIOS() ? 'Safari' : 'Chrome'}:</p>
+      <div class="row"><input class="inp grow" readonly value="${esc(url)}" id="a2hs-url"><button class="btn" id="a2hs-copy">Chép</button></div>`;
+  } else if (isIOS()) {
+    html = `<h2>📲 Thêm vào màn hình chính</h2>
+      <ol class="a2hs-steps">
+        <li>Bấm nút <b>Chia sẻ</b> <span class="ios-share" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span> ở thanh dưới (Safari) hoặc trên thanh địa chỉ.</li>
+        <li>Kéo xuống, chọn <b>Thêm vào MH chính</b> (Add to Home Screen).</li>
+        <li>Bấm <b>Thêm</b> ở góc trên bên phải.</li>
+      </ol>
+      <p class="small muted">Biểu tượng <b>Y.HOUSE</b> sẽ xuất hiện trên màn hình chính, bấm vào là mở thẻ thành viên.</p>`;
+  } else {
+    html = `<h2>📲 Thêm vào màn hình chính</h2>
+      <ol class="a2hs-steps">
+        <li>Bấm nút <b>⋮</b> (menu) ở góc trên bên phải trình duyệt.</li>
+        <li>Chọn <b>Thêm vào màn hình chính</b> hoặc <b>Cài đặt ứng dụng</b>.</li>
+        <li>Bấm <b>Thêm / Cài đặt</b> để xác nhận.</li>
+      </ol>`;
+  }
+  const body = openSheet(html + '<button class="btn pri block lg mt" id="a2hs-ok">Đã hiểu</button>');
+  $('#a2hs-ok', body).addEventListener('click', closeSheet);
+  const cp = $('#a2hs-copy', body);
+  if (cp) cp.addEventListener('click', () => { const i = $('#a2hs-url', body); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Đã chép link'), () => { i.select(); document.execCommand('copy'); toast('Đã chép link'); }); });
+}
+
+
+/* ================== ĐĂNG NHẬP BẰNG FACE ID / VÂN TAY ==================
+   Dùng chuẩn WebAuthn của trình duyệt (Face ID, Touch ID, vân tay, khuôn mặt Android).
+   Dấu vân tay / khuôn mặt nằm trong điện thoại, không gửi đi đâu. Bật xong, máy chủ cấp 1 "khóa thiết bị"
+   lưu trên điện thoại này; chỉ dùng được sau khi điện thoại xác nhận đúng chủ máy.
+   Đổi / lấy lại mật khẩu → khóa bị thu hồi, phải bật lại. */
+const BIO_KEY = 'yh_sinhtrac';
+const bioName = () => (isIOS() ? 'Face ID / Touch ID' : 'vân tay / khuôn mặt');
+function bioSaved() { try { return JSON.parse(localStorage.getItem(BIO_KEY) || 'null'); } catch (e) { return null; } }
+function bioSave(x) { try { if (x) localStorage.setItem(BIO_KEY, JSON.stringify(x)); else localStorage.removeItem(BIO_KEY); } catch (e) { /* */ } }
+let bioOk = null;
+async function bioSupported() {
+  if (bioOk !== null) return bioOk;
+  try { bioOk = !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+  catch (e) { bioOk = false; }
+  return bioOk;
+}
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const randBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
+const BIO_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2"/><path d="M9 9v1M15 9v1M12 9v4h-1M9 16c1.7 1.3 4.3 1.3 6 0"/></svg>';
+
+async function bioEnable() {
+  const m = K.me;
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: randBytes(32),
+    rp: { name: (K.shop && K.shop.tenTiem) || 'GIẶT SẤY Y.HOUSE' },
+    user: { id: new TextEncoder().encode(m.maKH), name: m.sdt, displayName: m.hoTen },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+    timeout: 60000
+  } });
+  const cu = bioSaved();
+  const d = await api('kh_sinhtrac_bat', { token: K.token, ten: (isIOS() ? 'iPhone/iPad' : 'Điện thoại') + ' · ' + new Date().toLocaleDateString('vi-VN'), idCu: cu && cu.maKH === m.maKH ? cu.id : '' });
+  bioSave({ id: d.id, khoa: d.khoa, cred: b64u(cred.rawId), maKH: m.maKH, ten: lastName(m.hoTen) });
+}
+async function bioVerify(x) {
+  await navigator.credentials.get({ publicKey: {
+    challenge: randBytes(32),
+    allowCredentials: [{ type: 'public-key', id: unb64u(x.cred), transports: ['internal'] }],
+    userVerification: 'required', timeout: 60000
+  } });
+}
+const bioErr = (e) => (e && e.name === 'NotAllowedError' ? 'Đã hủy hoặc chưa xác nhận được – thử lại nhé.' : (e && e.message) || 'Không dùng được Face ID / vân tay trên máy này.');
+
+/* Màn đăng nhập: nút đăng nhập nhanh nếu máy này đã bật */
+async function drawBioLogin() {
+  const box = $('#bio-login'); if (!box) return;
+  const x = bioSaved();
+  if (!x || !(await bioSupported())) { box.innerHTML = ''; return; }
+  box.innerHTML = `<button type="button" class="btn pri block lg bio-btn" id="bio-go" data-busy="Đang đăng nhập…">${BIO_ICON}<span>Đăng nhập bằng ${bioName()}</span></button>
+    <p class="tiny center" style="margin:6px 0 14px">Tài khoản: <b>${esc(x.ten || x.maKH)}</b> · hoặc đăng nhập bằng mật khẩu bên dưới</p>`;
+  $('#bio-go', box).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await bioVerify(x); } catch (err) { throw new Error(bioErr(err)); }
+    try {
+      const d = await api('kh_sinhtrac_dangnhap', { id: x.id, khoa: x.khoa });
+      setToken(d.token); await load(); toast('Chào ' + d.thanhVien.hoTen + '!', 'ok');
+    } catch (err) {
+      if (/tắt|mật khẩu/i.test(err.message)) { bioSave(null); drawBioLogin(); }
+      throw err;
+    }
+  }).catch(() => {}));
+}
+
+/* Tài khoản: bật / tắt trên máy này */
+async function drawBioCard() {
+  const box = $('#bio-card'); if (!box) return;
+  if (!(await bioSupported())) { box.hidden = true; return; }
+  const x = bioSaved(); const on = !!(x && K.me && x.maKH === K.me.maKH);
+  box.hidden = false;
+  box.innerHTML = `<h2>${BIO_ICON} Đăng nhập bằng ${bioName()}</h2>
+    <p class="small muted" style="margin:6px 0 10px">${on ? 'Đang bật trên máy này. Lần sau chỉ cần xác nhận ' + bioName() + ' là vào app.' : 'Lần sau vào app chỉ cần ' + bioName() + ', không phải gõ mật khẩu. Dấu vân tay / khuôn mặt nằm trong điện thoại, tiệm không nhận được.'}</p>
+    <button class="btn ${on ? 'ghost' : 'pri'} block" id="bio-toggle" data-busy="Đang xử lý…">${on ? 'Tắt trên máy này' : 'Bật trên máy này'}</button>`;
+  $('#bio-toggle', box).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (on) {
+      try { await api('kh_sinhtrac_tat', { id: x.id, khoa: x.khoa }); } catch (err) { /* vẫn xóa trên máy */ }
+      bioSave(null); toast('Đã tắt đăng nhập bằng ' + bioName());
+    } else {
+      try { await bioEnable(); } catch (err) { throw new Error(bioErr(err)); }
+      toast('Đã bật! Lần sau đăng nhập bằng ' + bioName(), 'ok');
+    }
+    drawBioCard();
+  }).catch(() => {}));
+}
+
+/* Sau khi đăng nhập bằng mật khẩu: gợi ý bật (hỏi 1 lần mỗi máy) */
+async function offerBio() {
+  if (!(await bioSupported()) || bioSaved()) return;
+  try { if (localStorage.getItem('yh_bio_hoi')) return; localStorage.setItem('yh_bio_hoi', '1'); } catch (e) { return; }
+  const body = openSheet(`<div class="center"><div style="color:var(--pri,#3d9596)">${BIO_ICON.replace(/22/g, '48')}</div>
+    <h2>Lần sau đăng nhập bằng ${bioName()}?</h2>
+    <p class="small muted">Không cần nhớ mật khẩu. Dấu vân tay / khuôn mặt nằm trong điện thoại, tiệm không nhận được.</p>
+    <button class="btn pri block lg mt" id="ob-yes" data-busy="Đang bật…">Bật ${bioName()}</button>
+    <button class="btn ghost block mt-s" id="ob-no">Để sau</button></div>`);
+  $('#ob-no', body).addEventListener('click', closeSheet);
+  $('#ob-yes', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await bioEnable(); } catch (err) { throw new Error(bioErr(err)); }
+    closeSheet(); toast('Đã bật! Lần sau đăng nhập bằng ' + bioName(), 'ok');
+  }).catch(() => {}));
 }

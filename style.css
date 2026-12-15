@@ -398,3 +398,16 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .dong-line .goi-y { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .dong-line .goi-y button { border: 1.5px solid currentColor; background: #fff; color: inherit; border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .dt-card { border: 2px dashed var(--pri, #3d9596); }
+
+/* ---- Thêm app ra màn hình chính ---- */
+.a2hs { display: flex; align-items: center; gap: 12px; background: #fff; border: 1.5px solid var(--pri, #3d9596); border-radius: 14px; padding: 12px; margin-top: 14px; }
+.a2hs.compact { margin-top: 0; text-align: left; }
+.a2hs .a2hs-ic { width: 44px; height: 44px; border-radius: 10px; flex: none; }
+.a2hs .a2hs-btns { display: flex; align-items: center; gap: 4px; flex: none; }
+.a2hs .a2hs-x { border: 0; background: none; color: var(--ink2, #64748b); font-size: 16px; width: 32px; height: 32px; cursor: pointer; }
+.a2hs-steps { padding-left: 22px; margin: 10px 0 0; line-height: 1.6; }
+.a2hs-steps li { margin-bottom: 6px; }
+.ios-share { display: inline-flex; vertical-align: -3px; color: #007aff; }
+/* ---- Đăng nhập Face ID / vân tay ---- */
+.bio-btn { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.bio-btn svg { flex: none; }
