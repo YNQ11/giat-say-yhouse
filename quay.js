@@ -38,6 +38,7 @@ function saveBoot(d) { try { localStorage.setItem(BOOT_KEY, JSON.stringify(d)); 
 function readBoot() { try { return JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); } catch (e) { return null; } }
 function applyBoot(d, fresh) {
   S.shop = d.cuaHang; S.services = d.bangGia; S.ov = d.tongQuan;
+  if ('datTruoc' in d) { S.datTruoc = d.datTruoc || []; S.khungGio = d.khungGio || {}; S.nguongKG = d.nguongKhungGio || null; }
   if (d.donHang) S.orders = d.donHang;
   if (d.thanhVien) { S.members = d.thanhVien; S.membersAt = fresh ? Date.now() : 0; }
 }
@@ -159,7 +160,7 @@ async function enter() {
   applyBoot(d, true); saveBoot(d);
   $('#login').hidden = true; $('#main').hidden = false;
   renderHeader(); renderStats();
-  if (first) go(S.view); else refreshView();
+  if (first) go(S.view); else { refreshView(); if (S.view === 'nhan') renderDatTruoc(); }
 }
 
 /* Dữ liệu mới về: vẽ lại phần danh sách đang xem, không đụng ô đang nhập (Nhận đồ, Bảng giá, Cài đặt) */
@@ -200,7 +201,7 @@ async function refreshAll(showToast) {
     applyBoot(d, true); saveBoot(d);
     renderHeader(); renderStats();
     S.walkins = null;
-    if (S.view !== 'nhan') go(S.view);
+    if (S.view !== 'nhan') go(S.view); else renderDatTruoc();
     if (showToast) toast('Đã cập nhật dữ liệu mới nhất');
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -311,7 +312,9 @@ const LY_DO = ['Camera điện thoại bị lỗi', 'Máy tính không có camer
 
 function renderNhan() {
   if (!S.nhan) S.nhan = newNhan();
+  S.nhan.maDat = ''; // vẽ lại form: điền lại thông tin đặt trước (nếu có)
   $('#v-nhan').innerHTML = `${pickupBar()}
+    <div id="dt-box"></div>
     <div class="cols2">
     <div class="col">
     <div class="card">
@@ -325,6 +328,7 @@ function renderNhan() {
       <label class="field"><span>Dự kiến khách lấy đồ</span>
         <input class="inp" id="nh-hen" type="datetime-local"></label>
       <div class="chips mt-s" id="hen-chips"></div>
+      <div id="hen-muc"></div>
       <label class="field"><span>Ghi chú <em>(đồ ố, rách sẵn, giặt riêng, để quên đồ trong túi…)</em></span>
         <textarea class="inp" id="nh-note" rows="2" placeholder="VD: 1 áo trắng giặt riêng, áo sơ mi ố cổ"></textarea></label>
     </div>
@@ -345,20 +349,85 @@ function renderNhan() {
   if (now.getHours() < 16) opts.push(['Chiều nay 17h', at(0, 17)]);
   if (now.getHours() < 19) opts.push(['Tối nay 20h', at(0, 20)]);
   opts.push(['Sáng mai 9h', at(1, 9)], ['Chiều mai 17h', at(1, 17)]);
-  $('#hen-chips').innerHTML = opts.map(([t, d], i) => `<button type="button" class="chip" data-i="${i}">${t}</button>`).join('');
+  const kg = () => (S.nguongKG ? S.khungGio : null);
+  $('#hen-chips').innerHTML = opts.map(([t, d], i) => `<button type="button" class="chip" data-i="${i}">${kg() ? dongDot(mucDong(d.getTime(), kg(), S.nguongKG)) : ''}${t}</button>`).join('');
   $$('#hen-chips .chip').forEach((c) => c.addEventListener('click', () => {
     $('#nh-hen').value = toLocal(opts[+c.dataset.i][1]);
     $$('#hen-chips .chip').forEach((x) => x.classList.toggle('on', x === c));
+    henMuc();
   }));
   const def = now.getHours() >= 18 ? opts.findIndex((o) => o[0] === 'Sáng mai 9h') : 0;
   $('#nh-hen').value = toLocal(opts[def][1]);
   $$('#hen-chips .chip')[def].classList.add('on');
-  $('#nh-hen').addEventListener('input', () => $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')));
+  $('#nh-hen').addEventListener('input', () => { $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')); henMuc(); });
+  henMuc(); renderDatTruoc();
   $('#nh-tao').addEventListener('click', (e) => busy(e.currentTarget, taoDon).catch(() => {}));
   $('#qr-app').addEventListener('click', (e) => { e.preventDefault(); showAppQR(); });
   bindPickup();
   renderKhBox();
   renderPhotos();
+}
+
+/* Mức độ đông quanh giờ hẹn đang chọn (mỗi đơn giặt ~3 tiếng; đơn có giờ hẹn cách dưới 3 tiếng = giặt chồng nhau) */
+function henMuc() {
+  const box = $('#hen-muc'); const inp = $('#nh-hen'); if (!box || !inp) return;
+  const ms = fromLocalInput(inp.value); const G = (S.nguongKG && S.nguongKG.gioGiat) || 3;
+  let html = '';
+  if (!isNaN(ms) && ms < Date.now() + G * 3600e3 - 5 * 60e3) {
+    const som = Math.ceil((Date.now() + G * 3600e3) / 1800e3) * 1800e3;
+    html += `<div class="dong-line" style="background:#fee2e2;color:#b91c1c">⚠️ Giờ hẹn sớm hơn ${G} tiếng giặt sấy. Hẹn lại với khách? <div class="goi-y"><button type="button" data-t="${som}">Dời thành ${fmtTime(new Date(som).toISOString())}</button></div></div>`;
+  }
+  if (S.nguongKG && !isNaN(ms)) {
+    const lv = mucDong(ms, S.khungGio, S.nguongKG);
+    if (lv) {
+      const gy = goiYVang(ms, Date.now() + G * 3600e3, S.khungGio, S.nguongKG);
+      html += `<div class="dong-line" style="background:${MUC_DONG[lv].nen};color:${MUC_DONG[lv].mau}">${dongDot(lv)}<b>${MUC_DONG[lv].ten}</b> quanh giờ này.${gy.length ? ` Giờ vắng gần nhất:<div class="goi-y">${gy.map((t) => `<button type="button" data-t="${t}">${fmtTime(new Date(t).toISOString())}</button>`).join('')}</div>` : ''}</div>`;
+    }
+  }
+  box.innerHTML = html;
+  $$('.goi-y button', box).forEach((b) => b.addEventListener('click', () => { inp.value = toLocalInput(+b.dataset.t); $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')); henMuc(); }));
+}
+
+/* Khách đặt gửi đồ trước trên app thành viên: danh sách ở đầu tab Nhận đồ.
+   Bấm "Nhận đồ" (hoặc quét thẻ QR của khách) → chọn khách + điền sẵn giờ hẹn, ghi chú; vẫn chụp ảnh rồi Tạo đơn như thường. */
+const dtOf = (maKH) => (S.datTruoc || []).find((r) => r.maKH === maKH);
+function renderDatTruoc() {
+  const box = $('#dt-box'); if (!box) return;
+  const ds = S.datTruoc || [];
+  if (!ds.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card dt-card">
+    <div class="card-h"><h2>📦 Khách đặt gửi đồ trước <span class="badge b-amber">${ds.length}</span></h2><span class="tiny">Tự hủy sau 24 giờ nếu không mang đồ đến</span></div>
+    <ul class="list">${ds.map((r) => `<li class="item" data-id="${esc(r.id)}">
+      <div class="avatar">${avatarOf(r.tenKhach)}</div>
+      <div class="grow"><b>${esc(r.tenKhach)}</b> <span class="small muted">${esc(r.maKH)} · ••••${esc(r.sdtCuoi)}</span>
+        <div class="small">Hẹn lấy <b>${fmtTime(r.henLay)}</b>${r.ghiChu ? ' · ' + esc(r.ghiChu) : ''}</div></div>
+      <button class="btn pri sm dt-nhan">Nhận đồ</button>
+      <button class="btn ghost sm dt-huy" data-busy="…">Hủy</button>
+    </li>`).join('')}</ul></div>`;
+  $$('.dt-nhan', box).forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const r = ds.find((x) => x.id === b.closest('.item').dataset.id);
+    let m = (S.members || []).find((x) => x.maKH === r.maKH);
+    if (!m) { const res = await nv('nv_timkhach', { q: 'YHOUSE:' + r.maKH }); m = res.find((x) => x.maKH === r.maKH); }
+    if (!m) throw new Error('Không tìm thấy thành viên ' + r.maKH);
+    S.nhan.member = m; S.nhan.reg = null; S.nhan.mode = 'tim'; renderKhBox();
+    const f = $('#kh-box'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }).catch(() => {})));
+  $$('.dt-huy', box).forEach((b) => b.addEventListener('click', () => confirmTap(b, 'Hủy?', () => busy(b, async () => {
+    const d = await nv('nv_dattruoc_huy', { id: b.closest('.item').dataset.id });
+    S.datTruoc = d.datTruoc; toast('Đã hủy đơn đặt trước'); renderDatTruoc();
+  }).catch(() => {}))));
+}
+/* Đã chọn thành viên có đơn đặt trước → điền giờ hẹn + ghi chú (1 lần cho mỗi đơn đặt trước) */
+function applyDatTruoc() {
+  const n = S.nhan; const r = n.member && dtOf(n.member.maKH);
+  if (!r) { n.maDat = ''; return ''; }
+  if (n.maDat !== r.id) {
+    n.maDat = r.id;
+    const h = $('#nh-hen'); if (h && r.henLay) { h.value = toLocalInput(new Date(r.henLay).getTime()); $$('#hen-chips .chip').forEach((x) => x.classList.remove('on')); }
+    const g = $('#nh-note'); if (g && r.ghiChu && !g.value.includes(r.ghiChu)) g.value = (g.value ? g.value + '\n' : '') + r.ghiChu;
+    henMuc();
+  }
+  return `<div class="callout amber mt-s small">📦 Khách đã <b>đặt gửi đồ trước</b> trên app lúc ${fmtTime(r.taoLuc)} – đã điền sẵn giờ hẹn lấy ${fmtTime(r.henLay)}${r.ghiChu ? ' và ghi chú' : ''}. Kiểm tra lại, chụp ảnh đồ rồi Tạo đơn.</div>`;
 }
 
 /* Tách "Lan 567" → tên "Lan", số "567" (để điền sẵn khi chuyển sang đăng ký / vãng lai) */
@@ -466,7 +535,8 @@ function renderKhBox() {
       ${n.reg ? `<div class="callout green mt-s">✅ Đã đăng ký thành viên <b>${esc(m.maKH)}</b>.
           Khách đăng nhập app bằng <b>SĐT ${esc(m.sdt)}</b>, mật khẩu ban đầu <b>${esc(n.reg.matKhau)}</b> (6 số cuối SĐT) – app sẽ nhắc khách đổi.${n.reg.donDaGan ? ` Đã gắn ${n.reg.donDaGan} đơn vãng lai cũ.` : ''}</div>
         <button class="btn soft block mt-s" id="reg-qr">📱 Cho khách quét QR để vào app</button>` : ''}`;
-    $('#tv-doi').addEventListener('click', () => { n.member = null; n.reg = null; n.mode = 'tim'; renderKhBox(); });
+    box.insertAdjacentHTML('beforeend', applyDatTruoc());
+    $('#tv-doi').addEventListener('click', () => { n.member = null; n.reg = null; n.mode = 'tim'; n.maDat = ''; renderKhBox(); });
     const rq = $('#reg-qr'); if (rq) rq.addEventListener('click', () => showAppQR(m, n.reg.matKhau));
     return;
   }
@@ -624,7 +694,7 @@ async function taoDon() {
   const n = S.nhan;
   const hen = $('#nh-hen').value;
   const data = { henLay: hen ? hen + ':00+07:00' : '', ghiChu: $('#nh-note').value };
-  if (n.member) { data.loaiKhach = 'thanhvien'; data.maKH = n.member.maKH; }
+  if (n.member) { data.loaiKhach = 'thanhvien'; data.maKH = n.member.maKH; if (n.maDat) data.maDat = n.maDat; }
   else if (n.mode === 'vanglai') {
     const ten = n.vl.ten.trim(); const so = n.vl.sdt.replace(/\D/g, '');
     if (!ten || !(so.length === 3 || (so.length >= 9 && so.length <= 11))) { n.mode = 'tim'; renderKhBox(); throw new Error('Gõ tên + 3 số cuối SĐT của khách rồi chọn lại'); }
@@ -640,6 +710,8 @@ async function taoDon() {
   if (data.anh) $('#nh-tao').innerHTML = '<span class="spin"></span>Đang gửi ảnh & tạo đơn…';
   const o = await nv('nv_taodon', data);
   upsertOrder(o);
+  if (data.maKH && S.datTruoc) S.datTruoc = S.datTruoc.filter((r) => r.maKH !== data.maKH);
+  if (S.khungGio && o.henLay) { const k = String(o.henLay).slice(0, 13); if (!data.maDat) S.khungGio[k] = (S.khungGio[k] || 0) + 1; }
   if (S.ov) { S.ov.dangGiat++; S.ov.donHomNay++; renderStats(); }
   if (o.loaiKhach === 'vanglai') S.walkins = null;
   // Băng keo: số đơn – tên ngắn, VD "13 – Trâm 567" (giống tên in trên phiếu thu)

@@ -102,3 +102,41 @@ function confirmTap(btn, label, fn) {
 }
 
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+/* ---------- Khung giờ hẹn lấy: mức độ đông (dùng chung app khách + app quầy) ----------
+   Mỗi đơn giặt khoảng gioGiat tiếng (mặc định 3), tiệm có soMay bộ máy (mặc định 5).
+   Mức đông của 1 giờ hẹn = số đơn giặt cùng lúc cao nhất trong 3 tiếng trước đó (≤ soMay-3 vắng, < soMay hơi đông, ≥ soMay đông).
+   App khách nhận sẵn mức theo từng giờ (khung[key] = 1 hơi đông / 2 đông); app quầy nhận số đơn theo giờ (dem) + mốc. */
+const hkey = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 13);
+const MUC_DONG = [
+  { ten: 'Vắng', mau: '#15803d', nen: '#dcfce7' },
+  { ten: 'Hơi đông', mau: '#b45309', nen: '#fef3c7' },
+  { ten: 'Đông', mau: '#b91c1c', nen: '#fee2e2' }
+];
+function mucDong(ms, khung, nguong) {
+  if (!khung || isNaN(ms)) return 0;
+  if (!nguong) return khung[hkey(ms)] || 0; // app khách: máy chủ tính sẵn mức
+  // Số đơn giặt cùng lúc cao nhất trong G tiếng trước giờ hẹn (đơn hẹn lấy lúc P chiếm máy từ P-G đến P)
+  const G = nguong.gioGiat || 3; const t0 = Math.floor(ms / 3600e3) * 3600e3; let n = 0;
+  for (let j = 1; j <= G; j++) {
+    let c = 0; for (let i = 1; i <= G; i++) c += khung[hkey(t0 - j * 3600e3 + i * 3600e3)] || 0;
+    if (c > n) n = c;
+  }
+  return n >= nguong.dong ? 2 : n >= nguong.hoiDong ? 1 : 0;
+}
+const dongDot = (lv) => `<span class="dong-dot" style="background:${MUC_DONG[lv].mau}" title="${MUC_DONG[lv].ten}"></span>`;
+/* Gợi ý giờ vắng gần nhất (8h–21h, trong 48 giờ tới, không sớm hơn minMs) */
+function goiYVang(fromMs, minMs, khung, nguong) {
+  const out = []; const base = Math.ceil(Math.max(fromMs - 6 * 3600e3, minMs) / 3600e3) * 3600e3;
+  const cand = [];
+  for (let h = 0; h < 54; h++) {
+    const t = base + h * 3600e3; const gio = new Date(t + 7 * 3600e3).getUTCHours();
+    if (t < minMs || gio < 8 || gio > 21) continue;
+    if (mucDong(t, khung, nguong) === 0) cand.push(t);
+  }
+  cand.sort((a, b) => Math.abs(a - fromMs) - Math.abs(b - fromMs));
+  cand.slice(0, 3).sort((a, b) => a - b).forEach((t) => out.push(t));
+  return out;
+}
+const toLocalInput = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 16);
+const fromLocalInput = (v) => (v ? new Date(v + ':00+07:00').getTime() : NaN);

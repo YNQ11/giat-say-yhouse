@@ -53,7 +53,12 @@ const CACHE_KEY = 'yh_kh_cache_v1';
 function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return c && c.token === K.token ? c.d : null; } catch (e) { return null; } }
 function saveCache(d) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ token: K.token, d })); } catch (e) { /* bỏ qua */ } }
 
-function applyInfo(d) { K.me = d.thanhVien; K.orders = d.donHang; K.shop = d.cuaHang; K.services = d.bangGia; K.promos = d.khuyenMai || []; markNav(); }
+function applyInfo(d) {
+  K.me = d.thanhVien; K.orders = d.donHang; K.shop = d.cuaHang; K.services = d.bangGia; K.promos = d.khuyenMai || [];
+  K.coDatTruoc = 'khungGio' in d; // máy chủ đã có chức năng đặt gửi đồ trước
+  K.datTruoc = d.datTruoc || null; K.khungGio = d.khungGio || {}; K.gioGiat = d.gioGiat || 3;
+  markNav();
+}
 
 /* ---------- Nhắc đổi mật khẩu ban đầu (6 số cuối SĐT – dễ đoán) ---------- */
 function askChangePw(oldPw) {
@@ -182,6 +187,8 @@ function renderThe() {
       ${s.kgToiThieu > 0 ? `<p class="tiny">Mỗi đơn từ ${num(s.kgToiThieu)}kg được tính 1 lần.</p>` : ''}
     </div>
 
+    ${datTruocBlock()}
+
     <div class="card">
       <h2>Đồ đang ở tiệm</h2>
       ${active.length ? active.map((o) => `
@@ -196,12 +203,86 @@ function renderThe() {
           ${o.trangThai === 'cho_lay' ? nhanBtn(o) : ''}
         </div>`).join('') : '<p class="muted small">Hiện không có đồ nào đang gửi ở tiệm.</p>'}
     </div>`;
-  bindNhan($('#v-the')); bindAnh($('#v-the'));
+  bindNhan($('#v-the')); bindAnh($('#v-the')); bindDatTruoc($('#v-the'));
   const mk = $('#mk-doi'); if (mk) mk.addEventListener('click', () => askChangePw(''));
   const ks = $('#km-seen'); if (ks) ks.addEventListener('click', () => { markSeen(K.promos.map((p) => p.id)); renderThe(); });
   const qrEl = $('#qr');
   if (window.QRCode) new QRCode(qrEl, { text: 'YHOUSE:' + m.maKH, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
   else qrEl.innerHTML = `<div style="color:#000;font-weight:800;font-size:28px;padding:30px 10px">${esc(m.maKH)}</div>`;
+}
+
+/* ---------- Đặt gửi đồ trước ----------
+   Khách chọn giờ muốn lấy đồ (cần sau hiện tại ≥ 3 tiếng giặt) + ghi chú. Mỗi giờ hiện mức độ đông của tiệm.
+   Đến tiệm: đưa thẻ QR thành viên, nhân viên quét là đơn được điền sẵn. Chưa mang đồ đến sau 24 giờ thì đơn tự hủy. */
+function datTruocBlock() {
+  if (!K.coDatTruoc) return '';
+  const r = K.datTruoc;
+  if (!r) {
+    return `<div class="card">
+      <div class="row between"><h2>🧺 Gửi đồ giặt</h2></div>
+      <p class="small muted" style="margin:4px 0 10px">Đặt trước giờ lấy đồ, đến tiệm chỉ cần đưa thẻ QR – không phải chờ ghi thông tin.</p>
+      <button class="btn pri block lg" id="dt-new">＋ Đặt gửi đồ trước</button>
+    </div>`;
+  }
+  const hen = new Date(r.henLay).getTime(); const muon = hen - K.gioGiat * 3600e3;
+  return `<div class="card dt-card">
+    <div class="row between"><h2>📦 Đơn gửi đồ đã đặt</h2><span class="badge b-amber">Chờ mang đồ đến</span></div>
+    <p style="margin:8px 0 4px">Hẹn lấy: <b>${fmtTime(r.henLay)}</b></p>
+    ${r.ghiChu ? `<p class="small" style="margin:0 0 4px">Ghi chú: ${esc(r.ghiChu)}</p>` : ''}
+    <div class="callout mt-s small">👉 Mang đồ đến tiệm <b>trước ${fmtTime(new Date(muon).toISOString())}</b> (mỗi đơn cần khoảng ${K.gioGiat} tiếng giặt sấy) và đưa <b>thẻ QR ở trên</b> cho nhân viên.</div>
+    <p class="tiny" style="margin:8px 0 0">Đơn tự hủy lúc ${fmtTime(r.hetHanLuc)} nếu bạn chưa mang đồ đến.</p>
+    <button class="btn ghost block mt-s" id="dt-huy" data-busy="Đang hủy…">Hủy đơn đặt trước</button>
+  </div>`;
+}
+function bindDatTruoc(root) {
+  const nb = $('#dt-new', root); if (nb) nb.addEventListener('click', openDatTruoc);
+  const hb = $('#dt-huy', root);
+  if (hb) hb.addEventListener('click', () => confirmTap(hb, 'Bấm lần nữa để hủy đơn', () => busy(hb, async () => {
+    await api('kh_dattruoc_huy', { token: K.token, id: K.datTruoc.id });
+    toast('Đã hủy đơn đặt trước'); await load();
+  }).catch(() => {})));
+}
+function openDatTruoc() {
+  const G = K.gioGiat; const now = Date.now();
+  const minMs = Math.ceil((now + G * 3600e3) / 1800e3) * 1800e3; // sớm nhất: sau 3 tiếng, làm tròn 30 phút
+  const at = (addDay, h) => { const d = new Date(now + 7 * 3600e3); d.setUTCDate(d.getUTCDate() + addDay); d.setUTCHours(h, 0, 0, 0); return d.getTime() - 7 * 3600e3; };
+  const opts = [['Sớm nhất ' + toLocalInput(minMs).slice(11, 16), minMs]];
+  [[0, 17, 'Chiều nay 17h'], [0, 20, 'Tối nay 20h'], [1, 9, 'Sáng mai 9h'], [1, 12, 'Trưa mai 12h'], [1, 17, 'Chiều mai 17h'], [1, 20, 'Tối mai 20h']]
+    .forEach(([d, h, t]) => { const ms = at(d, h); if (ms > minMs) opts.push([t, ms]); });
+  const body = openSheet(`
+    <h2>🧺 Đặt gửi đồ trước</h2>
+    <p class="small muted">Chọn giờ bạn muốn <b>lấy đồ</b>. Mỗi đơn cần khoảng ${G} tiếng giặt sấy, nên hãy mang đồ đến trước giờ đó ít nhất ${G} tiếng.</p>
+    <label class="field mt"><span>Giờ muốn lấy đồ</span><input class="inp" id="dt-hen" type="datetime-local"></label>
+    <div class="chips mt-s" id="dt-chips">${opts.map(([t, ms], i) => `<button type="button" class="chip" data-i="${i}">${dongDot(mucDong(ms, K.khungGio))}${t}</button>`).join('')}</div>
+    <div id="dt-muc"></div>
+    <p class="tiny" style="margin:6px 0 0">${MUC_DONG.map((m, i) => dongDot(i) + m.ten).join(' &nbsp; ')} – mức độ đông của tiệm quanh giờ bạn chọn.</p>
+    <label class="field mt"><span>Ghi chú <em>(không bắt buộc)</em></span><textarea class="inp" id="dt-note" rows="2" maxlength="300" placeholder="VD: có 1 áo trắng giặt riêng, 1 chăn đôi"></textarea></label>
+    <button class="btn pri block lg mt" id="dt-ok" data-busy="Đang đặt…">Đặt gửi đồ</button>
+    <button class="btn ghost block mt-s" id="dt-cancel">Để sau</button>`);
+  const inp = $('#dt-hen', body); const mucBox = $('#dt-muc', body);
+  inp.min = toLocalInput(minMs);
+  const pick = (ms) => { inp.value = toLocalInput(ms); show(); };
+  const show = () => {
+    const ms = fromLocalInput(inp.value);
+    $$('#dt-chips .chip', body).forEach((c) => c.classList.toggle('on', opts[+c.dataset.i][1] === ms));
+    if (isNaN(ms)) { mucBox.innerHTML = ''; return; }
+    if (ms < minMs - 60e3) { mucBox.innerHTML = `<div class="dong-line" style="background:#fee2e2;color:#b91c1c">Giờ này sớm quá – cần sau hiện tại ít nhất ${G} tiếng (từ ${fmtTime(new Date(minMs).toISOString())}).</div>`; return; }
+    const lv = mucDong(ms, K.khungGio); const m = MUC_DONG[lv];
+    const gy = lv ? goiYVang(ms, minMs, K.khungGio) : [];
+    mucBox.innerHTML = `<div class="dong-line" style="background:${m.nen};color:${m.mau}">${dongDot(lv)}<b>${m.ten}</b> – ${lv === 0 ? 'tiệm đang thoáng quanh giờ này.' : lv === 1 ? 'tiệm khá nhiều đơn quanh giờ này, đồ vẫn xong đúng hẹn.' : 'tiệm rất nhiều đơn quanh giờ này, có thể phải chờ thêm.'}
+      ${gy.length ? `<div class="small" style="margin-top:4px">Giờ vắng gần nhất:</div><div class="goi-y">${gy.map((t) => `<button type="button" data-t="${t}">${fmtTime(new Date(t).toISOString())}</button>`).join('')}</div>` : ''}</div>`;
+    $$('.goi-y button', mucBox).forEach((b) => b.addEventListener('click', () => pick(+b.dataset.t)));
+  };
+  $$('#dt-chips .chip', body).forEach((c) => c.addEventListener('click', () => pick(opts[+c.dataset.i][1])));
+  inp.addEventListener('input', show);
+  pick(opts[0][1]);
+  $('#dt-cancel', body).addEventListener('click', closeSheet);
+  $('#dt-ok', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!inp.value) throw new Error('Chọn giờ bạn muốn lấy đồ');
+    await api('kh_dattruoc_tao', { token: K.token, henLay: inp.value + ':00+07:00', ghiChu: $('#dt-note', body).value });
+    closeSheet(); toast('Đã đặt gửi đồ! Nhớ mang đồ đến tiệm và đưa thẻ QR nhé.', 'ok');
+    await load();
+  }).catch(() => {}));
 }
 
 /* ---------- Lịch sử đơn ---------- */
