@@ -22,6 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
       setToken(d.token); await load(); toast('Đăng ký thành công! Đây là thẻ thành viên của bạn.', 'ok');
     }).catch(() => {});
   });
+  // Quét QR đăng ký trên phiếu thu (?dk=1): mở sẵn tab Đăng ký
+  if (/[?&]dk=/.test(location.search)) { $('#auth-seg [data-t="up"]').click(); history.replaceState(null, '', location.pathname); }
   $$('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#refresh-btn').addEventListener('click', () => load(true).catch(() => {}));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K.token && K.me) load().catch(() => {}); });

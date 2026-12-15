@@ -8,8 +8,26 @@ const S = {
   khachTab: 'tv', members: null, walkins: null, memberQ: ''
 };
 /* Thao tác chỉ đọc. Mọi thao tác khác (ghi) xong thì tải lại danh sách thành viên ở nền (tích lũy, nợ thay đổi). */
-const READ_ACTIONS = new Set(['nv_dangnhap', 'nv_khoidong', 'nv_tongquan', 'nv_timkhach', 'nv_dsthanhvien', 'nv_khach', 'nv_vanglai', 'nv_timlaydo', 'nv_donhang', 'nv_xemdon', 'nv_xemanh', 'nv_km_ds']);
-const nv = (action, data = {}) => api(action, Object.assign({ pin: S.pin }, data)).then((d) => { if (!READ_ACTIONS.has(action)) membersStale(); return d; });
+const READ_ACTIONS = new Set(['nv_qt_dangnhap', 'nv_dangnhap', 'nv_khoidong', 'nv_tongquan', 'nv_timkhach', 'nv_dsthanhvien', 'nv_khach', 'nv_vanglai', 'nv_timlaydo', 'nv_donhang', 'nv_xemdon', 'nv_xemanh', 'nv_km_ds']);
+/* Khu quản trị (Doanh thu, Bảng giá, Cài đặt): cần mật khẩu quản trị của chủ tiệm.
+   Mật khẩu chỉ giữ trong bộ nhớ (tải lại trang là khóa), tự khóa sau 10 phút không thao tác.
+   Máy chủ kiểm lại mật khẩu ở mọi thao tác lưu (bảng giá, cài đặt, PIN, khuyến mãi). */
+const ADMIN_VIEWS = new Set(['bc', 'gia', 'caidat']);
+const ADMIN_ACTIONS = new Set(['nv_luubanggia', 'nv_luucaidat', 'nv_km_luu', 'nv_km_gui', 'nv_qt_doimk']);
+const QT_IDLE = 10 * 60 * 1000;
+const QT = { pw: '', until: 0 };
+const nv = (action, data = {}) => {
+  const base = { pin: S.pin };
+  if (ADMIN_ACTIONS.has(action) && QT.pw) base.adminPw = QT.pw;
+  return api(action, Object.assign(base, data)).then((d) => {
+    if (ADMIN_ACTIONS.has(action)) qtTouch();
+    if (!READ_ACTIONS.has(action)) membersStale();
+    return d;
+  }, (e) => {
+    if (ADMIN_ACTIONS.has(action) && /mật khẩu quản trị/i.test(e.message)) setTimeout(qtLock, 1500);
+    throw e;
+  });
+};
 
 /* ---------- Tốc độ: dùng ngay dữ liệu đã tải trên máy, máy chủ cập nhật lại sau ----------
    - Mở app: hiện ngay dữ liệu lần trước (lưu trên máy quầy), đồng thời tải mới bằng 1 lần gọi (nv_khoidong).
@@ -105,6 +123,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $$('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#refresh-btn').addEventListener('click', () => refreshAll(true));
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (ADMIN_VIEWS.has(S.view) && qtOpen()) qtTouch(); }, true));
+  setInterval(() => { if (QT.pw && !qtOpen()) qtLock(); }, 20000);
   // Kéo cửa sổ qua lại mốc máy tính/điện thoại: vẽ lại tab đang chia cột (không đụng tab đang nhập liệu)
   const onWide = () => { if (S.shop && !$('#main').hidden && !sheetOpen() && (S.view === 'don' || S.view === 'khach')) go(S.view); };
   if (WIDE.addEventListener) WIDE.addEventListener('change', onWide); else if (WIDE.addListener) WIDE.addListener(onWide);
@@ -168,7 +188,9 @@ function go(view) {
   S.view = view;
   $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   $$('.view').forEach((v) => (v.hidden = v.id !== 'v-' + view));
-  ({ nhan: renderNhan, don: renderDon, khach: renderKhach, bc: renderBaoCao, gia: renderGia, caidat: renderCaiDat })[view]();
+  qtNav();
+  if (ADMIN_VIEWS.has(view) && !qtOpen()) renderQtLock(view);
+  else ({ nhan: renderNhan, don: renderDon, khach: renderKhach, bc: renderBaoCao, gia: renderGia, caidat: renderCaiDat })[view]();
   window.scrollTo(0, 0);
 }
 
@@ -203,6 +225,77 @@ function upsertOrder(o) {
 function syncOrders(list) {
   list.forEach((o) => { const i = S.orders.findIndex((x) => x.maDon === o.maDon); if (i >= 0) S.orders[i] = o; });
   if (S.view === 'don') renderDonList();
+}
+
+/* ================== KHU QUẢN TRỊ (mật khẩu chủ tiệm) ================== */
+function qtOpen() { return !!QT.pw && Date.now() < QT.until; }
+function qtTouch() { if (QT.pw) QT.until = Date.now() + QT_IDLE; }
+function qtNav() {
+  const open = qtOpen();
+  $$('.nav button').forEach((b) => b.classList.toggle('locked', ADMIN_VIEWS.has(b.dataset.view) && !open));
+  const bar = $('#qt-bar');
+  if (!bar) return;
+  bar.hidden = !(open && ADMIN_VIEWS.has(S.view));
+  if (!bar.hidden && !bar.dataset.bound) {
+    bar.dataset.bound = '1';
+    bar.innerHTML = `<span>🔓 Đang mở khu quản trị · tự khóa sau 10 phút không thao tác</span><button class="btn sm" id="qt-lock">🔒 Khóa ngay</button>`;
+    $('#qt-lock', bar).addEventListener('click', () => { qtLock(); toast('Đã khóa khu quản trị'); });
+  }
+}
+function qtUnlock(pw) { QT.pw = pw; qtTouch(); }
+function qtLock() {
+  QT.pw = ''; QT.until = 0;
+  ADMIN_VIEWS.forEach((v) => { const el = $('#v-' + v); if (el) el.innerHTML = ''; }); // xóa số liệu còn trong trang
+  if (ADMIN_VIEWS.has(S.view) && !$('#main').hidden) { if (sheetOpen()) closeSheet(); go(S.view); } else qtNav();
+}
+const QT_NAMES = { bc: 'Doanh thu', gia: 'Bảng giá', caidat: 'Cài đặt' };
+const qtOldServer = (e) => /Không có chức năng/.test(e.message)
+  ? new Error('Máy chủ (Apps Script) chưa có chức năng mật khẩu quản trị. Hãy cập nhật Apps Script theo hướng dẫn rồi thử lại.') : e;
+
+function renderQtLock(view) {
+  const box = $('#v-' + view);
+  box.innerHTML = `
+    <div class="card qt-lock">
+      <div class="qt-ic">🔒</div>
+      <h2>${esc(QT_NAMES[view])} – dành cho chủ tiệm</h2>
+      <p class="small muted">Doanh thu, Bảng giá và Cài đặt cần <b>mật khẩu quản trị</b>. Nhân viên dùng các mục Nhận đồ, Đơn hàng, Khách như bình thường.</p>
+      <div id="qt-form" class="mt">
+        <label class="field"><span>Mật khẩu quản trị</span><input class="inp" id="qt-pw" type="password" autocomplete="off" data-lpignore="true"></label>
+        <button class="btn pri block lg mt" id="qt-go" data-busy="Đang kiểm tra…">Mở khóa</button>
+        <p class="tiny center mt">Quên mật khẩu: chủ tiệm mở Google Sheet dữ liệu → trang CaiDat → xóa giá trị dòng <b>matKhauQuanTri</b>, rồi vào lại đây đặt mật khẩu mới.</p>
+      </div>
+    </div>`;
+  const inp = $('#qt-pw', box);
+  const submit = () => busy($('#qt-go', box), async () => {
+    const pw = inp.value;
+    if (!pw) { inp.focus(); throw new Error('Nhập mật khẩu quản trị'); }
+    let d;
+    try { d = await nv('nv_qt_dangnhap', { adminPw: pw }); } catch (e) { inp.value = ''; inp.focus(); throw qtOldServer(e); }
+    if (d && d.chuaDat) return qtSetup(view, box);
+    qtUnlock(pw); go(view);
+  }).catch(() => {});
+  $('#qt-go', box).addEventListener('click', submit);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  setTimeout(() => inp.focus(), 50);
+}
+
+/* Lần đầu (máy chủ chưa có mật khẩu): đặt mật khẩu quản trị */
+function qtSetup(view, box) {
+  $('#qt-form', box).innerHTML = `
+    <div class="callout amber">Tiệm <b>chưa có mật khẩu quản trị</b>. Chủ tiệm đặt ngay để nhân viên không vào được các mục này.</div>
+    <label class="field mt"><span>Mật khẩu mới <em>(ít nhất 6 ký tự)</em></span><input class="inp" id="qt-n1" type="password" autocomplete="off"></label>
+    <label class="field"><span>Nhập lại</span><input class="inp" id="qt-n2" type="password" autocomplete="off"></label>
+    <button class="btn pri block lg mt" id="qt-set" data-busy="Đang lưu…">Đặt mật khẩu quản trị</button>
+    <p class="tiny center mt">Đừng đặt trùng PIN nhân viên. Nếu trình duyệt hỏi lưu mật khẩu, chọn <b>Không bao giờ</b>.</p>`;
+  $('#qt-set', box).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const a = $('#qt-n1', box).value, b = $('#qt-n2', box).value;
+    if (a.length < 6) throw new Error('Mật khẩu quản trị cần ít nhất 6 ký tự');
+    if (a !== b) throw new Error('Hai lần nhập không giống nhau');
+    if (a === S.pin) throw new Error('Không đặt trùng PIN nhân viên');
+    try { await nv('nv_qt_doimk', { moi: a }); } catch (err) { throw qtOldServer(err); }
+    qtUnlock(a); toast('Đã đặt mật khẩu quản trị', 'ok'); go(view);
+  }).catch(() => {}));
+  setTimeout(() => $('#qt-n1', box).focus(), 50);
 }
 
 /* ================== NHẬN ĐỒ ==================
@@ -1121,6 +1214,26 @@ function receiptLoyalty(o, tv, N) {
   return `Tích lũy ${Math.min(tv.soLanTichLuy, N)}/${N} lần${tv.duocUuDai ? ' – <b>lần sau được ưu đãi!</b>' : ''}`;
 }
 
+/* --- Mã QR đăng ký thành viên in trên phiếu thu khách vãng lai ---
+   Dẫn tới app thành viên, mở sẵn tab Đăng ký (?dk=1). Tạo ảnh PNG ngay trên máy (không cần mạng), lưu lại dùng tiếp. */
+const DK_URL = () => APP_KHACH() + '?dk=1';
+const dkQrCache = {};
+function dkQR() {
+  const url = DK_URL();
+  if (dkQrCache[url] !== undefined) return dkQrCache[url];
+  let src = '';
+  try {
+    if (window.QRCode) {
+      const d = document.createElement('div');
+      new QRCode(d, { text: url, width: 264, height: 264, correctLevel: QRCode.CorrectLevel.M });
+      const c = $('canvas', d);
+      src = c ? c.toDataURL('image/png') : (($('img', d) || {}).src || '');
+    }
+  } catch (e) { src = ''; }
+  dkQrCache[url] = src;
+  return src;
+}
+
 /* --- Phiếu thu (bản gọn: tên + mã khách in to để tìm túi đồ trên kệ) --- */
 function receiptHTML(o, tv) {
   const sh = S.shop; const w58 = String(sh.khoGiay) === '58';
@@ -1135,6 +1248,7 @@ function receiptHTML(o, tv) {
     o.henLay ? 'Hẹn lấy <b>' + fmtTime(o.henLay) + '</b>' : ''
   ].filter(Boolean).join(' · ');
   const adj = o.phuThu || o.giamGia;
+  const dk = tvien ? '' : dkQR();
   const foot = [
     tv && o.loaiKhach === 'thanhvien' ? receiptLoyalty(o, tv, N) : '',
     esc(sh.loiCamOn || 'Cảm ơn quý khách!')
@@ -1155,6 +1269,7 @@ function receiptHTML(o, tv) {
     </table>
     ${o.phuThu ? `<div class="rnote">* Giá tối thiểu một lần giặt là ${money(o.tamTinhCuoi + o.phuThu)}</div>` : ''}
     ${qr ? `<div class="rqr"><img src="${qr}" alt="VietQR"><div>Quét mã để chuyển khoản<br><b>${esc(sh.nganHang)} · ${esc(sh.soTaiKhoan)}</b><br>${esc(sh.chuTaiKhoan || '')}</div></div>` : ''}
+    ${dk ? `<div class="rqr rdk"><img src="${dk}" alt="QR đăng ký thành viên"><div><b class="rdk-t">ĐĂNG KÝ THÀNH VIÊN</b><br>Mở camera điện thoại, quét mã để đăng ký miễn phí.<br><b>${esc(rewardText(sh))}</b>${o.sdt ? '<br>Đăng ký bằng SĐT ' + esc(maskPhone(o.sdt)) + ' để đơn này được ghi vào tài khoản.' : ''}</div></div>` : ''}
     <div class="rfoot">${foot}</div>
   </div>`;
 }
@@ -1418,6 +1533,15 @@ function renderCaiDat() {
       </div>
     </div>
     <button class="btn pri block lg mt" id="cd-save" data-busy="Đang lưu…">Lưu cài đặt</button>
+    <div class="card">
+      <h2>🔒 Mật khẩu quản trị</h2>
+      <p class="hint" style="margin-top:4px">Dùng để mở Doanh thu, Bảng giá, Cài đặt. Khác với PIN nhân viên – chỉ chủ tiệm biết.</p>
+      <div class="field-row mt">
+        <label class="field"><span>Mật khẩu mới <em>(≥ 6 ký tự)</em></span><input class="inp" id="qt-m1" type="password" autocomplete="off"></label>
+        <label class="field"><span>Nhập lại</span><input class="inp" id="qt-m2" type="password" autocomplete="off"></label>
+      </div>
+      <button class="btn block mt" id="qt-save" data-busy="Đang lưu…">Đổi mật khẩu quản trị</button>
+    </div>
     <div class="card" id="km-card">
       <div class="card-h"><h2>🎉 Khuyến mãi nhỏ</h2><button class="btn pri sm" id="km-add">＋ Thêm chương trình</button></div>
       <p class="hint" style="margin-top:4px">VD: "Giặt đồ tặng nước". Chương trình <b>đang bật và trong thời gian áp dụng</b> tự hiện thông báo trên app thành viên. Email chỉ gửi khi bấm <b>Gửi email</b> trong từng chương trình.</p>
@@ -1436,6 +1560,15 @@ function renderCaiDat() {
     S.shop = await nv('nv_luucaidat', { caiDat: collect(), pinMoi });
     if (pinMoi) { S.pin = pinMoi; localStorage.setItem('yh_pin', pinMoi); }
     renderHeader(); toast('Đã lưu cài đặt', 'ok'); renderCaiDat();
+  }).catch(() => {}));
+  $('#qt-save').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const a = $('#qt-m1').value, b = $('#qt-m2').value;
+    if (a.length < 6) throw new Error('Mật khẩu quản trị cần ít nhất 6 ký tự');
+    if (a !== b) throw new Error('Hai lần nhập không giống nhau');
+    if (a === S.pin) throw new Error('Không đặt trùng PIN nhân viên');
+    await nv('nv_qt_doimk', { moi: a });
+    qtUnlock(a); $('#qt-m1').value = ''; $('#qt-m2').value = '';
+    toast('Đã đổi mật khẩu quản trị', 'ok');
   }).catch(() => {}));
   $('#copy-url').addEventListener('click', () => { navigator.clipboard?.writeText($('#cust-url').value).then(() => toast('Đã chép link'), () => $('#cust-url').select()); });
   $('#logout').addEventListener('click', () => { localStorage.removeItem('yh_pin'); S.pin = ''; location.reload(); });

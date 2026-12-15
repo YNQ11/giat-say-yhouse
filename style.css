@@ -377,3 +377,17 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .warn-t { color: var(--warn); }
 .km-luot { margin-top: 4px; font-size: 13px; color: var(--pri-d); }
 .km-luot.het { color: var(--ink3); }
+
+/* ---- QR đăng ký thành viên trên phiếu thu ---- */
+.receipt .rdk img { image-rendering: pixelated; }
+.receipt .rdk .rdk-t { font-size: 13px; letter-spacing: .3px; }
+.receipt.w58 .rdk .rdk-t { font-size: 11.5px; }
+
+/* ---- Khu quản trị (mật khẩu chủ tiệm) ---- */
+.nav button.locked .ic { position: relative; }
+.nav button.locked .ic::after { content: '🔒'; position: absolute; right: -9px; top: -5px; font-size: 10px; filter: none; opacity: 1; }
+.qt-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 12px; padding: 8px 12px; margin: 0 0 12px; font-size: 13px; }
+.qt-bar[hidden] { display: none; }
+.qt-lock { max-width: 420px; margin: 24px auto; text-align: center; }
+.qt-lock .field { text-align: left; }
+.qt-lock .qt-ic { font-size: 40px; line-height: 1; margin-bottom: 6px; }
