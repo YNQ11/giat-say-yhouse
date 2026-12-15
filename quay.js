@@ -1214,7 +1214,8 @@ function renderCalc(body, o, tv) {
 function receiptLoyalty(o, tv, N) {
   const cho = o.tichLuy === 'cho' && o.trangThai === 'cho_lay';
   const after = tv.soLanTichLuy + (cho ? 1 : 0);
-  if (cho) return `Tích lũy ${Math.min(tv.soLanTichLuy, N)}/${N} lần, +1 khi nhận đồ${after >= N ? ' – <b>lần sau được ưu đãi!</b>' : ''}`;
+  // Phiếu in đã tính luôn lần giặt này cho khách; hệ thống vẫn chỉ cộng khi bấm nhận đồ
+  if (cho) return `Tích lũy ${Math.min(after, N)}/${N} lần${after >= N ? ' – <b>lần sau được ưu đãi!</b>' : ''}`;
   return `Tích lũy ${Math.min(tv.soLanTichLuy, N)}/${N} lần${tv.duocUuDai ? ' – <b>lần sau được ưu đãi!</b>' : ''}`;
 }
 

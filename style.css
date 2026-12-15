@@ -205,7 +205,7 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .receipt .rname { font-size: 25px; font-weight: 900; line-height: 1.1; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; border-top: 2px solid #000; padding-top: 5px; margin-top: 4px; }
 .receipt .rcode { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; border-bottom: 2px solid #000; padding-bottom: 3px; }
 .receipt .rcode.rtop { border-top: 2px solid #000; margin-top: 4px; padding-top: 3px; }
-.receipt .rkh { font-size: 30px; font-weight: 900; letter-spacing: 1px; line-height: 1.1; }
+.receipt .rkh { font-size: 19px; font-weight: 900; letter-spacing: 1px; line-height: 1.1; }
 .receipt .rdon { font-size: 16px; font-weight: 800; white-space: nowrap; }
 .receipt .rmeta { font-size: 11px; margin-top: 3px; }
 .receipt table { width: 100%; border-collapse: collapse; }
@@ -226,7 +226,7 @@ textarea.inp { resize: vertical; min-height: 64px; }
 .receipt.w58 .rhead .rtag { display: none; } /* khổ 58mm hẹp: bỏ chữ PHIẾU THU để không chồng lên tên tiệm */
 .receipt.w58 .rshop, .receipt.w58 .rfoot, .receipt.w58 .rnote { font-size: 9.5px; }
 .receipt.w58 .rname { font-size: 21px; }
-.receipt.w58 .rkh { font-size: 24px; }
+.receipt.w58 .rkh { font-size: 16px; }
 .receipt.w58 .rdon { font-size: 14px; }
 .receipt.w58 .rmeta { font-size: 10px; }
 .receipt.w58 .rlines .tot td { font-size: 14px; }
