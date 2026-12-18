@@ -1,77 +1,111 @@
 # BÀN GIAO – App quản lý tiệm GIẶT SẤY Y.HOUSE (Yhouse Wash & Juice)
 
-Cập nhật: 14/12/2026 · Trạng thái: **bản demo đang chạy thật**
+Cập nhật: **18/12/2026** (kiểm tra lại toàn bộ repo + dữ liệu Sheet). Bản trước: 14/12/2026.
+
+## 0. Tóm tắt tình trạng
+
+- Repo có commit cuối **15/12/2026 17:44** ("iPhone: bỏ mũi tên nhấp nháy trong hướng dẫn"). Từ 15/12 đến 18/12 không có thay đổi mới.
+- Dữ liệu thật (Sheet, 18/12): **6 đơn** (#1–#6, số đơn kế tiếp = 7), **13 thành viên** (mã kế tiếp YH0014), bảng giá 5 dịch vụ, chưa có chương trình khuyến mãi nào.
+- Toàn bộ file JS/GS trong repo đều đúng cú pháp.
+- ⚠️ **Code máy chủ trong repo CHƯA ĐỦ** – xem mục 6. Bản đang chạy thật nằm trong Apps Script; repo thiếu các file máy chủ cho: ảnh đồ khách, giao đồ, khuyến mãi, sửa khách của đơn, khởi động nhanh.
 
 ## 1. Đường link & tài khoản
 
 | Thứ | Ở đâu |
 |---|---|
-| App quầy (nhân viên) | https://ynq11.github.io/giat-say-yhouse/quay.html · PIN mặc định `1234` |
-| App thành viên (khách) | https://ynq11.github.io/giat-say-yhouse/ |
-| Mã nguồn | GitHub repo `YNQ11/giat-say-yhouse` (public, nhánh `main`, GitHub Pages từ thư mục gốc) |
+| App quầy (nhân viên) | https://ynq11.github.io/giat-say-yhouse/quay.html · PIN nhân viên vẫn là **1234** (nên đổi) |
+| App thành viên (khách) | https://ynq11.github.io/giat-say-yhouse/ (cài được ra màn hình chính – PWA) |
+| Mã nguồn | GitHub `YNQ11/giat-say-yhouse` (public, nhánh `main`, GitHub Pages từ thư mục gốc) |
 | Dữ liệu | Google Sheet "GIẶT SẤY Y.HOUSE – Dữ liệu app" (Drive của ynhatquang37@gmail.com) |
-| Backend | Apps Script gắn với Sheet trên, dự án "GIAT SAY Y.HOUSE - API" (mở từ Sheet: Tiện ích → Apps Script) |
-| URL API (Web App) | `https://script.google.com/macros/s/AKfycbxV34sDORQLu5qAcOsuW67NgM0GgB1BSx-HlGj4ghrpVdjOG0Qce9i-w3WDKNYbz2gRSA/exec` (Thực thi: Tôi · Truy cập: Bất kỳ ai) – đang ở **Phiên bản 2** |
+| Backend | Apps Script gắn với Sheet, dự án "GIAT SAY Y.HOUSE - API" (mở từ Sheet: Tiện ích → Apps Script) |
+| URL API | `https://script.google.com/macros/s/AKfycbxV34sDORQLu5qAcOsuW67NgM0GgB1BSx-HlGj4ghrpVdjOG0Qce9i-w3WDKNYbz2gRSA/exec` (Thực thi: Tôi · Truy cập: Bất kỳ ai) |
+| Mật khẩu quản trị | Đã đặt (lưu dạng mã băm ở dòng `matKhauQuanTri` trong CaiDat). Quên: xóa ô giá trị dòng đó rồi đặt lại trên app quầy |
 
-Thông tin tiệm (trên túi): Zalo/ĐT 0339 486 331 · 4 Bàu Bàng, Phường Tân Bình, TP.HCM – **chưa điền vào Cài đặt** (chờ chủ tiệm đồng ý).
+Thông tin tiệm đã điền: Số 4 Bàu Bàng, Phường Tân Bình, TP. Hồ Chí Minh · 0339486331. Chưa điền ngân hàng/STK (phiếu thu chưa có VietQR).
 
-## 2. Cấu trúc file (repo)
+## 2. Tính năng hiện có
+
+### App quầy (`quay.html` + `quay.js`)
+Menu: **Nhận đồ · Đơn hàng · Khách · Doanh thu · Bảng giá · Cài đặt**. Ba mục *Doanh thu, Bảng giá, Cài đặt* cần **mật khẩu quản trị** (tự khóa sau 10 phút không thao tác).
+
+- **Nhận đồ (1 bước)**: gõ "tên + 3 số cuối SĐT" vào 1 ô → thành viên khớp hiện huy hiệu *Thành viên*, dòng cuối là chính tên vừa gõ với huy hiệu *Vãng lai*; hoặc 📷 quét QR thẻ thành viên; hoặc Đăng ký thành viên tại chỗ (hiện QR để khách mở app). Chọn **giờ hẹn lấy** (chip có chấm mức độ đông) + ghi chú → **chụp ảnh đồ khách (bắt buộc, tối đa 3 ảnh, nén ~200KB; không chụp được phải chọn lý do)** → Tạo đơn → ghi `số đơn – tên – 3 số cuối` lên băng keo.
+- **Đơn khách đặt trước**: khách đặt trên app → hiện ở Nhận đồ + email báo chủ tiệm; quét thẻ khách là điền sẵn giờ hẹn/ghi chú.
+- **Mức độ đông giờ hẹn**: 5 máy (CaiDat `soMay`, mặc định 5), mỗi đơn ~3 tiếng (`gioGiat`, mặc định 3): ≤2 đơn cùng lúc = Vắng, 3–4 = Hơi đông, ≥5 = Đông.
+- **Giặt xong**: mở đơn → nhập kg từng dịch vụ → **Thanh toán & in phiếu thu**. Áp **giá tối thiểu 30.000đ/lần** (`giaToiThieu`, mặc định 30.000; 0 = tắt) – bù phần thiếu, ghi chú trên đơn, áp trước ưu đãi. Gửi email báo khách.
+- **Phiếu thu (bản gọn)**: tên + mã khách in to để tìm túi trên kệ, tích lũy tính luôn lần này, mã QR đăng ký thành viên in trên phiếu của khách vãng lai, logo xám cho máy in nhiệt 80/58mm.
+- **Giao đồ**: ô "📤 Khách đến lấy đồ?" → quét mã hoặc 🔎 tìm tên + 3 số cuối (cả vãng lai) → giao các đơn chờ lấy, ghi nợ nếu chưa trả.
+- **Đơn hàng**: lọc Đang giặt / Chờ lấy / Đã nhận / Đang nợ; xem ảnh đồ; ✏️ **Sửa khách của đơn** (khách đọc sai tên lúc nhận); hủy đơn đang giặt.
+- **Quà khuyến mãi**: tạo chương trình (thời gian, giới hạn lượt, đơn tối thiểu), gửi thông báo cho thành viên; trên đơn đã tính tiền hiện quà + nút "Đã tặng" (máy chủ kiểm điều kiện, bấm nhầm thì "Bỏ đánh dấu").
+- **Khách**: Thành viên (tích lũy, lịch sử, sửa, đặt lại mật khẩu về 6 số cuối) và Vãng lai (gộp theo tên/SĐT, chuyển lên thành viên, đơn cũ tự gắn).
+- **Doanh thu**: chọn khoảng ngày / Hôm nay / 7 ngày / Tháng này / Tháng trước → tổng tiền, số đơn, kg, thành viên vs vãng lai, đã giảm, còn nợ, biểu đồ cột theo ngày, bảng chi tiết.
+- **Tốc độ & đồng bộ**: mở app hiện ngay dữ liệu lần trước (lưu trên máy) rồi tải mới bằng 1 lần gọi `nv_khoidong`; các máy tự đồng bộ bằng cách hỏi `ver` vài giây một lần.
+
+### App thành viên (`index.html` + `khach.js`)
+Thẻ QR · tích lũy · **đặt gửi đồ trước** (giờ hẹn + ghi chú, tối đa 1 đơn chờ, hết hạn sau 24 giờ) · đơn đang ở tiệm + lịch sử + **xem ảnh đồ đã gửi** · **tự xác nhận đã nhận đồ** (khi nhân viên quên bấm) · khuyến mãi (chấm báo mới) · bảng giá · tài khoản · **quên mật khẩu bằng mã 6 số gửi email** (hết hạn 10 phút, 3 lần/giờ) · nhắc đổi mật khẩu ban đầu · **đăng nhập Face ID / vân tay** (WebAuthn, khóa thiết bị lưu ở trang ThietBi) · hướng dẫn thêm vào màn hình chính (có hình cho iPhone) · đăng ký nhanh qua link `?dk=1`.
+
+## 3. Quy tắc nghiệp vụ hiện hành (CaiDat ngày 18/12)
+
+| Cài đặt | Giá trị |
+|---|---|
+| Ưu đãi | Giặt đủ **5** lần → lần 6 **tặng 2kg** |
+| Đơn tối thiểu để tính 1 lần tích lũy | **3 kg** (đã đổi từ 0) |
+| Giá tối thiểu 1 lần giặt | 30.000đ (mặc định trong code – dòng `giaToiThieu` chưa có trong Sheet) |
+| Khổ giấy | 80mm |
+| Số đơn kế tiếp | 7 |
+
+**Bảng giá**: Giặt sấy quần áo 13.000đ/kg · Giặt chăn mền mỏng 22.000đ/kg · Giặt gấu bông, balo 30.000đ/kg · Giặt Topper, nệm, mền dày, thảm, rèm cửa 30.000đ/kg · Tẩy đồ (chưa tính tiền giặt lại) 15.000đ/cái.
+
+## 4. Dữ liệu (Google Sheet – 9 trang)
+
+`CaiDat`, `BangGia`, `ThanhVien`, `DonHang`, `DatTruoc` (đơn đặt trước), `ThietBi` (khóa Face ID/vân tay), `KhuyenMai` (id, ten, moTa, batDau, ketThuc, bat, taoLuc, capNhatLuc, guiLanCuoi, gioiHan, donToiThieu), `KhuyenMaiGui`, `KhuyenMaiDung`.
+
+`DonHang` hiện có 31 cột: … `henLay, phuThu, nhanDoBoi, sdtCuoi, anh, anhBoQua, anhXoaLuc, suaKhach` (6 cột cuối do các file máy chủ chưa có trong repo tạo ra).
+
+## 5. Các file trong repo
 
 | File | Vai trò |
 |---|---|
-| `index.html` + `khach.js` | App thành viên: đăng ký/đăng nhập (SĐT + mật khẩu), thẻ QR `YHOUSE:<maKH>`, tích lũy ưu đãi, đơn đang ở tiệm, lịch sử, bảng giá, đổi thông tin/mật khẩu |
-| `quay.html` + `quay.js` | App quầy: Nhận đồ · Đơn hàng · Khách (Thành viên / Vãng lai) · Doanh thu · Bảng giá · Cài đặt |
-| `common.js` | Hàm dùng chung: `api()`, định dạng tiền, toast, bottom sheet, nút xác nhận 2 lần |
-| `config.js` | `window.API_URL` = URL Web App |
-| `style.css` | Giao diện chung, màu chủ đạo `#3d9596` (lấy từ logo), CSS in phiếu thu |
-| `Code.gs` | **Bản sao** code Apps Script (bản chạy thật nằm trong Apps Script) |
-| `logo.png`, `logo-white.png`, `logo-icon*.png`, `logo-badge.png` | Logo cắt từ thiết kế túi (nền trong suốt) |
+| `index.html`, `khach.js`, `manifest.webmanifest`, `sw.js`, `icon-*.png`, `apple-touch-icon.png` | App thành viên (PWA; service worker không lưu đệm, luôn lấy bản mới) |
+| `quay.html`, `quay.js` | App quầy |
+| `common.js`, `style.css`, `config.js` | Dùng chung, giao diện, URL API |
+| `Code.gs` | File chính Apps Script (trong Apps Script tên là `Mã.gs`) – có thêm giá tối thiểu |
+| `QuanTri.gs` | Mật khẩu quản trị (`nv_qt_dangnhap`, `nv_qt_doimk`; sai 10 lần khóa 15 phút) |
+| `DatTruoc.gs` | Đặt gửi đồ trước + mức độ đông (`kh_dattruoc_tao/huy`, `nv_dattruoc_huy`) |
+| `QuenMatKhau.gs` | `kh_quenmk_guima`, `kh_quenmk_doi` |
+| `SinhTrac.gs` | `kh_sinhtrac_bat/tat/dangnhap` |
+| `DongBo.gs` | `ver` – số phiên bản dữ liệu để các máy tự đồng bộ (đặt CUỐI danh sách file) |
+| `khach.txt`, `quay.txt` | Bản sao cũ ngày 14/12 – không dùng, có thể xóa |
+| `logo*.png` | Logo |
 
-Thư viện CDN: `html5-qrcode@2.3.8` (quét QR, app quầy), `qrcodejs@1.0.0` (tạo QR, app khách), font Be Vietnam Pro, ảnh VietQR từ `img.vietqr.io`.
+## 6. ⚠️ Lệch giữa repo và máy chủ đang chạy
 
-## 3. Dữ liệu (4 trang trong Sheet, mọi ô định dạng văn bản)
+Giao diện gọi 12 chức năng **không có trong bất kỳ file .gs nào của repo**:
+`nv_khoidong, nv_themanh, nv_xemanh, kh_xemanh, nv_timlaydo, nv_giaodo, kh_danhando, nv_suakhachdon, nv_km_ds, nv_km_luu, nv_km_gui, nv_km_tang`.
 
-- **CaiDat** `key | value | moTa`: tenTiem, diaChi, sdtTiem, pinNhanVien, soLanTichLuy (5), loaiUuDai (`kg`/`phantram`), giaTriUuDai (2), kgToiThieu (0), maDonTiepTheo, maKHTiepTheo, khoGiay (80/58), nganHang, soTaiKhoan, chuTaiKhoan, loiCamOn
-- **BangGia** `id | ten | gia | donVi | dangBan | thuTu` – hiện có `DV1 Giặt sấy quần áo 13000/kg`
-- **ThanhVien** `maKH (YH0001…) | hoTen | sdt | email | matKhauHash | salt | token | ngayDangKy | soLanTichLuy | soLanDaDoi | ghiChu`
-- **DonHang** `maDon (số chạy liên tục) | taoLuc | loaiKhach (thanhvien/vanglai) | maKH | tenKhach | sdt | email | dichVuDuKien | kgUocTinh | tamTinh | ghiChu | trangThai (dang_giat/cho_lay/da_nhan/da_huy) | chiTiet (JSON các dòng) | tamTinhCuoi | uuDai | giamGia | thanhTien | thanhToanLuc | nhanDoLuc | no ('1' = nợ) | traNoLuc | emailDaGui | tichLuy (cong/doi) | henLay`
+Sheet đã có các trang/cột do chúng tạo (KhuyenMai*, cột `anh`, `suaKhach`…), nên **app thật đang chạy được** – code nằm trong Apps Script nhưng chưa được chép lên GitHub (có thể là các file kiểu `AnhDon.gs`, `GiaoDo.gs`, `KhuyenMai.gs`, `KhoiDong.gs`).
 
-Dữ liệu thử còn lại: thành viên "Khách Thử Demo" (YH0001, SĐT 0900000123, email chủ tiệm) và các đơn #1–#3. Khi dùng thật: xóa các dòng này + đặt "Số đơn kế tiếp" = 1 trong Cài đặt.
+**Việc cần làm sớm**: mở Apps Script → chép **tất cả** file `.gs` (đúng tên) về repo. Nếu không, khi phải dựng lại máy chủ từ repo sẽ mất các tính năng trên. Ảnh đồ khách có thể đang lưu trong một thư mục Google Drive – ghi lại tên thư mục khi chép.
 
-## 4. API (doPost, body JSON dạng text/plain: `{action, ...}`)
+## 7. Cách cập nhật
 
-- Công khai: `public_info`
-- Khách (cần `token`): `kh_dangky`, `kh_dangnhap`, `kh_thongtin`, `kh_capnhat`, `kh_doimatkhau`
-- Nhân viên (cần `pin`, sai 20 lần khóa 10 phút): `nv_dangnhap`, `nv_tongquan`, `nv_timkhach` (tên / SĐT / "tên + 3 số cuối" / `YHOUSE:YH0001`), `nv_dsthanhvien`, `nv_taothanhvien` (mật khẩu mặc định = 6 số cuối SĐT, tự gắn đơn vãng lai cũ cùng SĐT), `nv_suathanhvien` (có đặt lại mật khẩu), `nv_khach`, `nv_vanglai`, `nv_taodon` (`henLay`, `ghiChu`), `nv_donhang` (800 đơn mới nhất), `nv_xemdon`, `nv_thanhtoan` (tính tiền + ưu đãi + gửi email lần đầu), `nv_guilaiemail`, `nv_nhando` (`no:true` = giao đồ + ghi nợ), `nv_no`, `nv_huydon` (chỉ đơn đang giặt), `nv_luubanggia`, `nv_luucaidat`
+- **Giao diện**: sửa file → push lên `main` (hoặc GitHub → Add file → Upload files). Pages cập nhật sau ~1 phút (Ctrl+Shift+R).
+- **Backend**: sửa trong Apps Script → Lưu → Triển khai → Quản lý các tùy chọn triển khai → ✏️ → **Phiên bản mới** → Triển khai (giữ nguyên URL). Sau đó chép file đã sửa về repo.
+- Thêm cột cho `DonHang`: thêm vào **cuối** mảng `COLS.DonHang`; `table_()` tự ghi lại tiêu đề.
 
-## 5. Quy trình nghiệp vụ đã chốt với chủ tiệm
+## 8. Việc còn dở
 
-1. **Nhận đồ (thành viên)**: quét QR thành viên (hoặc tìm tên + 3 số cuối) → chọn **dự kiến giờ khách lấy** (nút nhanh) + ghi chú → Tạo đơn → ghi `số đơn – tên` lên **băng keo giấy** (tiệm không có máy in tem). *Không* chọn dịch vụ, *không* cân sơ.
-1b. **Khách vãng lai**: lúc nhận **không tạo đơn**, nhân viên chỉ ghi tên lên băng keo. Giặt xong → tab Nhận đồ → "Khách vãng lai" → nhập tên (+ SĐT/email tùy chọn), dịch vụ + số kg → **Thanh toán & in phiếu thu** (app tạo đơn và tính tiền 1 bước, đơn ở trạng thái Chờ lấy).
-2. **Giặt xong (thành viên)**: mở đơn → nhập kg thật (thêm dòng chăn/giày nếu có) → **Thanh toán & in phiếu thu** → hiện phiếu (in máy in hóa đơn 80mm/58mm), trạng thái → "Xong – chờ lấy", gửi email báo khách (nếu có email).
-3. **Khách lấy đồ**: chỉ theo dõi **đã nhận đồ hay chưa** (khách trả tiền rồi mới lấy). Nếu lấy mà chưa trả → **ghi nợ**; trả sau → "Khách đã trả nợ". Lọc "Đang nợ" ở Đơn hàng.
-4. **Ưu đãi**: giặt đủ 5 lần → lần 6 **tặng 2kg** (tính theo giá dòng kg đầu tiên). Mọi đơn đều tính 1 lần (kgToiThieu = 0). Sửa cân lại thì hệ thống tự hoàn tác/tính lại tích lũy.
-5. **Doanh thu**: chọn khoảng ngày (hoặc Hôm nay / 7 ngày / Tháng này / Tháng trước) → tổng tiền, số đơn, kg, thành viên vs vãng lai, đã giảm, còn nợ, **biểu đồ cột theo ngày** (trục tiền + lưới, kiểu phần mềm KiotViet/POS365) + bảng chi tiết. Tính theo ngày bấm Thanh toán, tính phía trình duyệt.
+- [ ] Chép đủ code máy chủ từ Apps Script về repo (mục 6).
+- [ ] Đổi PIN nhân viên (đang là 1234).
+- [ ] Điền ngân hàng/STK nếu muốn in VietQR trên phiếu.
+- [ ] Xóa dữ liệu thử (thành viên "Khách Thử Demo" YH0001 và các đơn thử) nếu còn, trước khi dùng thật.
+- [ ] Thử in phiếu bằng máy in hóa đơn thật và quét QR bằng camera điện thoại trên máy của tiệm.
+- [ ] Doanh thu đang tính trên các đơn tải về máy (tối đa 800 đơn gần nhất) → khi nhiều đơn, chuyển sang tính ở máy chủ.
+- [ ] Xóa `khach.txt`, `quay.txt`; cập nhật `README.md` nếu cần.
 
-## 6. Cách cập nhật
+## 9. Lưu ý kỹ thuật
 
-- **Giao diện**: sửa file → GitHub repo → Add file → Upload files → Commit. GitHub Pages tự cập nhật sau ~1 phút (Ctrl+Shift+R để xóa cache).
-- **Backend**: sửa trong Apps Script → Lưu → Triển khai → Quản lý các tùy chọn triển khai → ✏️ → Phiên bản: **Phiên bản mới** → Triển khai (giữ nguyên URL). Nhớ chép bản mới vào `Code.gs` trong repo.
-- Thêm cột mới ở `COLS.DonHang`: chỉ cần thêm vào **cuối** mảng; `table_()` tự ghi lại dòng tiêu đề.
-
-## 7. Việc còn dở / đề xuất làm tiếp
-
-- [ ] Điền địa chỉ + SĐT tiệm (Cài đặt) – chờ chủ tiệm đồng ý; đổi PIN; điền ngân hàng/STK nếu muốn in VietQR.
-- [ ] Xóa dữ liệu thử (mục 3).
-- [ ] Thử in phiếu thật với máy in hóa đơn của tiệm (chưa test in giấy; logo phiếu đã chuyển xám đậm cho máy in nhiệt).
-- [ ] Thử quét QR bằng camera điện thoại (chưa test trên máy thật).
-- [ ] Doanh thu chỉ tính trên 800 đơn mới nhất → khi nhiều đơn, chuyển thống kê sang API (thêm action `nv_doanhthu(from,to)` ở backend).
-- [ ] Ý tưởng sau: báo Zalo thay email, gói trả trước, nhắc khách chưa lấy đồ, phân quyền chủ/nhân viên, chốt ca, xóa tài khoản khách (Luật BVDLCN), hóa đơn điện tử.
-
-## 8. Lưu ý kỹ thuật
-
-- Repo public nhưng dữ liệu khách chỉ nằm trong Sheet; chặn thao tác nhân viên bằng PIN (lưu trong CaiDat, kiểm tra phía server).
-- Mật khẩu khách lưu dạng SHA-256 + salt; token đăng nhập lưu ở cột `token`.
-- Mọi ghi dữ liệu chạy trong `LockService` để tránh trùng số đơn.
-- Không dùng hộp thoại `alert/confirm` của trình duyệt; xác nhận bằng "bấm lần nữa".
-- Email gửi bằng MailApp từ Gmail chủ tiệm (giới hạn ~100 email/ngày với tài khoản thường).
+- Repo public nhưng dữ liệu khách chỉ nằm trong Sheet; thao tác nhân viên cần PIN, mục quản trị cần thêm mật khẩu quản trị (kiểm tra phía máy chủ).
+- Mật khẩu khách: SHA-256 + salt; Face ID/vân tay chỉ lưu mã băm khóa thiết bị.
+- Mọi ghi dữ liệu chạy trong `LockService`; mỗi lần ghi tăng số phiên bản (`ver`) để các máy đồng bộ.
+- Email gửi bằng MailApp từ Gmail chủ tiệm (giới hạn ~100 email/ngày). Các email: báo đồ xong, mã quên mật khẩu, báo chủ tiệm có đơn đặt trước, thông báo khuyến mãi.
+- Không dùng hộp thoại `alert/confirm`; xác nhận bằng "bấm lần nữa".

@@ -6,9 +6,7 @@
 Dữ liệu lưu ở Google Sheet "GIẶT SẤY Y.HOUSE – Dữ liệu app"; backend là Google Apps Script (`Code.gs`).
 Địa chỉ backend nằm trong `config.js`.
 
-## Quy trình
-1. Khách đến gửi đồ → nhân viên quét QR (hoặc tìm tên + 3 số cuối SĐT, hoặc chọn khách vãng lai) → cân sơ, báo giá tạm → **Tạo đơn** → ghi `số đơn – tên` lên băng keo giấy dán túi đồ.
-2. Giặt xong → mở đơn ở mục **Đơn hàng** → nhập số kg thực tế → **Thanh toán & in phiếu thu** → hệ thống tính ưu đãi, gửi email báo khách.
-3. Khách đến lấy → **Khách đã nhận đồ**. Nếu khách lấy đồ mà chưa trả tiền → **ghi nợ**; khi trả → **Khách đã trả nợ**.
+## Tài liệu
+Xem **BAN-GIAO.md** – tính năng, quy trình, dữ liệu, cách cập nhật và các việc còn dở (cập nhật 18/12/2026).
 
-PIN app quầy mặc định: `1234` (đổi trong Cài đặt).
+PIN app quầy mặc định: `1234` (đổi trong Cài đặt – cần mật khẩu quản trị).
