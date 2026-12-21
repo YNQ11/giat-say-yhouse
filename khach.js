@@ -98,16 +98,17 @@ function openQuenMK(sdt0) {
       <p class="small muted">Nhập số điện thoại đã đăng ký. Nếu tài khoản có email, tiệm sẽ gửi <b>mã 6 số</b> vào email đó.</p>
       <label class="field mt"><span>Số điện thoại</span><input class="inp" id="qmk-sdt" inputmode="tel" autocomplete="tel" value="${esc(sdt)}"></label>
       <button class="btn pri block lg mt" id="qmk-gui" data-busy="Đang gửi mã…">Gửi mã qua email</button>
+      <button class="btn soft block mt-s" id="qmk-co">🏪 Tôi có mã từ tiệm</button>
     </div>
     <div id="qmk-b2" hidden>
       <div class="callout small" id="qmk-note"></div>
-      <label class="field mt"><span>Mã 6 số trong email</span><input class="inp center" id="qmk-ma" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px"></label>
+      <label class="field mt"><span id="qmk-lbl">Mã 6 số trong email</span><input class="inp center" id="qmk-ma" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px"></label>
       <label class="field"><span>Mật khẩu mới <em>(ít nhất 6 ký tự)</em></span><input class="inp" id="qmk-mk" type="password" autocomplete="new-password" minlength="6"></label>
       <label class="field"><span>Nhập lại mật khẩu mới</span><input class="inp" id="qmk-mk2" type="password" autocomplete="new-password" minlength="6"></label>
       <button class="btn pri block lg mt" id="qmk-doi" data-busy="Đang đổi…">Đặt mật khẩu mới</button>
       <button class="btn ghost block mt-s" id="qmk-lai">Gửi lại mã</button>
     </div>
-    <p class="tiny center mt">Tài khoản chưa có email? Ra quầy nhờ nhân viên đặt lại mật khẩu giúp bạn.</p>`, { sticky: true });
+    <p class="tiny center mt">Tài khoản chưa có email? Ra quầy nhờ nhân viên <b>cấp mã đăng nhập</b> rồi bấm "Tôi có mã từ tiệm".</p>`, { sticky: true });
   body.closest('.sheet-wrap')._onClose = () => clearInterval(timer);
   const lai = $('#qmk-lai', body);
   const dem = () => { clearInterval(timer); cho = 60; const t = () => { lai.disabled = cho > 0; lai.textContent = cho > 0 ? `Gửi lại mã (${cho}s)` : 'Gửi lại mã'; cho--; if (cho < 0) clearInterval(timer); }; t(); timer = setInterval(t, 1000); };
@@ -120,6 +121,14 @@ function openQuenMK(sdt0) {
     dem(); setTimeout(() => $('#qmk-ma', body).focus(), 50);
   };
   $('#qmk-gui', body).addEventListener('click', (e) => busy(e.currentTarget, gui).catch(() => {}));
+  $('#qmk-co', body).addEventListener('click', () => { // mã do nhân viên cấp tại quầy: bỏ bước gửi email
+    sdt = $('#qmk-sdt', body).value.replace(/\D/g, '');
+    if (sdt.length < 9 || sdt.length > 11) { toast('Nhập đúng số điện thoại đã đăng ký', 'err'); $('#qmk-sdt', body).focus(); return; }
+    $('#qmk-b1', body).hidden = true; $('#qmk-b2', body).hidden = false; lai.hidden = true;
+    $('#qmk-lbl', body).textContent = 'Mã 6 số nhân viên đọc cho bạn';
+    $('#qmk-note', body).innerHTML = `Nhập mã nhân viên vừa cấp cho SĐT <b>${esc(sdt)}</b> (hiệu lực 10 phút) và đặt mật khẩu mới.`;
+    setTimeout(() => $('#qmk-ma', body).focus(), 50);
+  });
   lai.addEventListener('click', () => busy(lai, gui).catch(() => {}));
   $('#qmk-doi', body).addEventListener('click', (e) => busy(e.currentTarget, async () => {
     const ma = $('#qmk-ma', body).value.replace(/\D/g, ''); const mk = $('#qmk-mk', body).value;

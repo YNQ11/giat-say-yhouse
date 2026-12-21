@@ -1641,12 +1641,13 @@ function drawMember(body, d) {
       <div class="small mt-s">${m.duocUuDai ? '🎁 <b>Đơn kế tiếp được ưu đãi.</b>' : `${tlNum(m)}/${N} lần – còn ${N - tlNum(m)} lần nữa.`}${m.choCong ? ` <b>+${m.choCong}</b> lần sẽ cộng khi khách nhận đồ (đơn đã tính tiền, chưa lấy).` : ''} <span class="muted">${esc(rewardText(S.shop))}. Chỉ tính đơn khách đã nhận đồ.</span></div>
     </div>
     ${debt ? `<div class="callout red mt">Đang nợ <b>${money(debt)}</b></div>` : ''}
-    <div class="row between mt"><h3>Lịch sử giặt (${d.donHang.length})</h3><button class="btn sm" id="m-edit">✏️ Sửa thông tin</button></div>
+    <div class="row between mt"><h3>Lịch sử giặt (${d.donHang.length})</h3><div class="row" style="gap:6px"><button class="btn sm" id="m-capma" data-busy="…">🔑 Cấp mã đăng nhập</button><button class="btn sm" id="m-edit">✏️ Sửa thông tin</button></div></div>
     <ul class="list mt-s">${d.donHang.length ? d.donHang.map((o) => `
       <li class="item" data-id="${o.maDon}"><div class="no">#${o.maDon}</div>
         <div class="grow small">${fmtTime(o.taoLuc, true)}<div class="muted ellip">${o.chiTiet.map((l) => esc(l.ten) + ' ' + num(l.soLuong) + l.donVi).join(', ') || 'Chưa cân'}${o.uuDai ? ' · 🎁' : ''}</div></div>
         <div class="r">${statusBadge(o.trangThai)}${o.no ? ' <span class="badge b-red">Nợ</span>' : ''}<div class="small num mt-s">${o.thanhTien ? money(o.thanhTien) : ''}</div></div></li>`).join('') : '<li class="empty">Chưa có đơn.</li>'}</ul>`;
   $('#m-edit', body).addEventListener('click', () => memberForm(m));
+  $('#m-capma', body).addEventListener('click', (e) => busy(e.currentTarget, () => capMa(m)).catch(() => {}));
   $$('.item', body).forEach((li) => li.addEventListener('click', () => openOrder(+li.dataset.id)));
 }
 
@@ -2080,4 +2081,28 @@ function drawBaoCao() {
     ${tong ? `<div class="card bc-detail"><h3>Chi tiết từng ngày</h3><table class="money-table mt-s">
       ${days.filter((d) => map[d].don).reverse().map((d) => `<tr><td>${dm(d)} <span class="tiny">· ${map[d].don} đơn</span></td><td>${money(map[d].tien)}</td></tr>`).join('')}
       <tr class="total"><td>Tổng</td><td>${money(tong)}</td></tr></table></div>` : ''}`;
+}
+
+/* ================== CẤP MÃ ĐĂNG NHẬP CHO KHÁCH (khách quên mật khẩu, không có email) ==================
+   Máy chủ tạo mã 6 số hiệu lực 10 phút. Khách mở app → "Quên mật khẩu / có mã từ tiệm" → nhập SĐT, mã, mật khẩu mới. */
+async function capMa(m) {
+  let d;
+  try { d = await nv('nv_capma', { maKH: m.maKH }); }
+  catch (e) {
+    if (/Không có chức năng/.test(e.message)) throw new Error('Máy chủ chưa cài chức năng cấp mã (file CapMa.gs). Báo người quản lý app.');
+    throw e;
+  }
+  const body = openSheet(`
+    <div class="center">
+      <h2>🔑 Mã đăng nhập cho ${esc(d.hoTen || m.hoTen)}</h2>
+      <div class="bignum mt" style="letter-spacing:8px">${esc(d.ma)}</div>
+      <p class="small muted mt-s">Hiệu lực <b>${d.phut} phút</b> · chỉ dùng 1 lần</p>
+      <div class="callout mt" style="text-align:left">Đọc cho khách làm theo:<br>
+        1. Mở app thành viên → bấm <b>"Quên mật khẩu / có mã từ tiệm?"</b><br>
+        2. Bấm <b>"Tôi có mã từ tiệm"</b>, nhập SĐT <b>${esc(d.sdt)}</b><br>
+        3. Nhập mã <b>${esc(d.ma)}</b> và đặt mật khẩu mới → vào app luôn.</div>
+      <p class="tiny mt">Mật khẩu cũ của khách được giữ kín, tiệm không xem được.</p>
+      <button class="btn pri block lg mt" id="cm-ok">Xong</button>
+    </div>`);
+  $('#cm-ok', body).addEventListener('click', closeSheet);
 }
