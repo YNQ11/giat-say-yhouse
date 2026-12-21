@@ -7,7 +7,7 @@ Cập nhật: **21/12/2026** (nhận đồ camera trước) · kiểm tra toàn 
 - Repo có commit cuối **15/12/2026 17:44** ("iPhone: bỏ mũi tên nhấp nháy trong hướng dẫn"). Từ 15/12 đến 18/12 không có thay đổi mới.
 - Dữ liệu thật (Sheet, 18/12): **6 đơn** (#1–#6, số đơn kế tiếp = 7), **13 thành viên** (mã kế tiếp YH0014), bảng giá 5 dịch vụ, chưa có chương trình khuyến mãi nào.
 - Toàn bộ file JS/GS trong repo đều đúng cú pháp.
-- ⚠️ **Code máy chủ trong repo CHƯA ĐỦ** – xem mục 6. Bản đang chạy thật nằm trong Apps Script; repo thiếu các file máy chủ cho: ảnh đồ khách, giao đồ, khuyến mãi, sửa khách của đơn, khởi động nhanh.
+- ⚠️ **Code máy chủ trong repo CHƯA ĐỦ** (21/12: Apps Script có 7 file: Mã.gs ~86 nghìn ký tự, QuanTri, DatTruoc, QuenMatKhau, DongBo, SinhTrac, CapMa; `Code.gs` trong repo chỉ ~33 nghìn – cần chép bản Mã.gs mới về) – xem mục 6. Bản đang chạy thật nằm trong Apps Script; repo thiếu các file máy chủ cho: ảnh đồ khách, giao đồ, khuyến mãi, sửa khách của đơn, khởi động nhanh.
 
 ## 1. Đường link & tài khoản
 
@@ -37,6 +37,7 @@ Menu: **Nhận đồ · Đơn hàng · Khách · Doanh thu · Bảng giá · Cà
 - **Giao đồ**: ô "📤 Khách đến lấy đồ?" → quét mã hoặc 🔎 tìm tên + 3 số cuối (cả vãng lai) → giao các đơn chờ lấy, ghi nợ nếu chưa trả.
 - **Đơn hàng**: lọc Đang giặt / Chờ lấy / Đã nhận / Đang nợ; xem ảnh đồ; ✏️ **Sửa khách của đơn** (khách đọc sai tên lúc nhận); hủy đơn đang giặt.
 - **Quà khuyến mãi**: tạo chương trình (thời gian, giới hạn lượt, đơn tối thiểu), gửi thông báo cho thành viên; trên đơn đã tính tiền hiện quà + nút "Đã tặng" (máy chủ kiểm điều kiện, bấm nhầm thì "Bỏ đánh dấu").
+- **🔑 Cấp mã đăng nhập (21/12)**: Khách → chọn thành viên → "Cấp mã đăng nhập" → mã 6 số hiệu lực 10 phút (file máy chủ `CapMa.gs`, dùng chung cơ chế mã của Quên mật khẩu). Khách vào app → "Quên mật khẩu / có mã từ tiệm?" → "Tôi có mã từ tiệm" → nhập SĐT, mã, mật khẩu mới → đăng nhập luôn. Mật khẩu khách lưu dạng mã băm, **không ai xem được** (kể cả chủ tiệm) – đây là chủ ý.
 - **Khách**: Thành viên (tích lũy, lịch sử, sửa, đặt lại mật khẩu về 6 số cuối) và Vãng lai (gộp theo tên/SĐT, chuyển lên thành viên, đơn cũ tự gắn).
 - **Doanh thu**: chọn khoảng ngày / Hôm nay / 7 ngày / Tháng này / Tháng trước → tổng tiền, số đơn, kg, thành viên vs vãng lai, đã giảm, còn nợ, biểu đồ cột theo ngày, bảng chi tiết.
 - **Tốc độ & đồng bộ**: mở app hiện ngay dữ liệu lần trước (lưu trên máy) rồi tải mới bằng 1 lần gọi `nv_khoidong`; các máy tự đồng bộ bằng cách hỏi `ver` vài giây một lần.
@@ -74,6 +75,7 @@ Thẻ QR · tích lũy · **đặt gửi đồ trước** (giờ hẹn + ghi ch�
 | `DatTruoc.gs` | Đặt gửi đồ trước + mức độ đông (`kh_dattruoc_tao/huy`, `nv_dattruoc_huy`) |
 | `QuenMatKhau.gs` | `kh_quenmk_guima`, `kh_quenmk_doi` |
 | `SinhTrac.gs` | `kh_sinhtrac_bat/tat/dangnhap` |
+| `CapMa.gs` | `nv_capma` – cấp mã đăng nhập cho khách (đã thêm vào Apps Script 21/12, triển khai **phiên bản 16**) |
 | `DongBo.gs` | `ver` – số phiên bản dữ liệu để các máy tự đồng bộ (đặt CUỐI danh sách file) |
 | `khach.txt`, `quay.txt` | Bản sao cũ ngày 14/12 – không dùng, có thể xóa |
 | `logo*.png` | Logo |
