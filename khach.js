@@ -258,8 +258,12 @@ function renderThe() {
   const mk = $('#mk-doi'); if (mk) mk.addEventListener('click', () => askChangePw(''));
   const ks = $('#km-seen'); if (ks) ks.addEventListener('click', () => { markSeen(K.promos.map((p) => p.id)); renderThe(); });
   const qrEl = $('#qr');
-  if (window.QRCode) new QRCode(qrEl, { text: 'YHOUSE:' + m.maKH, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
-  else qrEl.innerHTML = `<div style="color:#000;font-weight:800;font-size:28px;padding:30px 10px">${esc(m.maKH)}</div>`;
+  const drawQR = () => { if (!qrEl.isConnected) return; qrEl.innerHTML = ''; new QRCode(qrEl, { text: 'YHOUSE:' + m.maKH, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); };
+  if (window.QRCode) drawQR();
+  else {
+    qrEl.innerHTML = `<div style="color:#000;font-weight:800;font-size:28px;padding:30px 10px">${esc(m.maKH)}</div>`;
+    needQR().then(drawQR).catch(() => {});
+  }
 }
 
 /* ---------- Đặt gửi đồ trước ----------

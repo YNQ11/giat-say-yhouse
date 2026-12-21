@@ -156,7 +156,7 @@ async function enter() {
     throw e;
   }
   localStorage.setItem('yh_pin', S.pin);
-  if (!S.syncOn) { S.syncOn = true; startSync(syncNow, 12000); }
+  if (!S.syncOn) { S.syncOn = true; startSync(syncNow, 12000); setTimeout(() => { loadScript(SCAN_LIB).catch(() => {}); needQR().catch(() => {}); }, 4000); }
   const first = $('#main').hidden;
   applyBoot(d, true); saveBoot(d);
   $('#login').hidden = true; $('#main').hidden = false;
@@ -767,8 +767,8 @@ function showAppQR(m, mk) {
     </div>`);
   $('#qr-ok', body).addEventListener('click', closeSheet);
   const el = $('#app-qr', body);
-  if (window.QRCode) new QRCode(el, { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
-  else el.innerHTML = `<div class="small" style="padding:20px">Không tải được thư viện tạo mã QR.<br>Đọc cho khách địa chỉ: <b>${esc(url)}</b></div>`;
+  needQR().then(() => new QRCode(el, { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }))
+    .catch(() => { el.innerHTML = `<div class="small" style="padding:20px">Không tải được thư viện tạo mã QR.<br>Đọc cho khách địa chỉ: <b>${esc(url)}</b></div>`; });
 }
 
 /* --- Ảnh đồ khách: chụp bằng camera điện thoại, nén trước khi gửi (~200KB/ảnh) --- */
@@ -877,8 +877,11 @@ async function taoDon() {
 }
 
 /* Quét QR bằng camera */
-function scanQR(onText) {
-  if (!window.Html5Qrcode) { toast('Không tải được thư viện quét mã. Hãy nhập tên + số điện thoại.', 'err'); return; }
+async function scanQR(onText) {
+  if (!window.Html5Qrcode) {
+    toast('Đang mở trình quét mã…');
+    try { await loadScript(SCAN_LIB); } catch (e) { toast('Không tải được thư viện quét mã. Hãy nhập tên + số điện thoại.', 'err'); return; }
+  }
   const body = openSheet(`<h2>Quét mã thành viên</h2><p class="small muted">Đưa mã QR trên điện thoại của khách vào khung hình.</p><div id="qr-reader" class="mt"></div>`);
   const qr = new Html5Qrcode('qr-reader');
   let done = false;
@@ -1443,6 +1446,7 @@ const dkQrCache = {};
 function dkQR() {
   const url = DK_URL();
   if (dkQrCache[url] !== undefined) return dkQrCache[url];
+  if (!window.QRCode) { needQR().then(() => dkQR()).catch(() => {}); return ''; }
   let src = '';
   try {
     if (window.QRCode) {

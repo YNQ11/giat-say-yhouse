@@ -105,6 +105,8 @@ Sheet đã có các trang/cột do chúng tạo (KhuyenMai*, cột `anh`, `suaKh
 
 ## 9. Lưu ý kỹ thuật
 
+- **Tốc độ tải (21/12)**: font Google tải không chặn hiển thị (preconnect + `media=print onload`), bỏ `@import` trong CSS; thư viện quét QR `html5-qrcode` (~370KB) chỉ tải khi cần (và tải ngầm sau 4 giây); `qrcodejs` tải `async` (`needQR()` / `loadScript()` trong common.js); logo đã thu nhỏ/nén (tổng ảnh giảm ~300KB → ~60KB). Phần chờ còn lại chủ yếu là máy chủ Apps Script (1–3 giây/lần gọi); hai app đã hiện dữ liệu lưu trên máy trước rồi mới cập nhật.
+
 - Repo public nhưng dữ liệu khách chỉ nằm trong Sheet; thao tác nhân viên cần PIN, mục quản trị cần thêm mật khẩu quản trị (kiểm tra phía máy chủ).
 - Mật khẩu khách: SHA-256 + salt; Face ID/vân tay chỉ lưu mã băm khóa thiết bị.
 - Mọi ghi dữ liệu chạy trong `LockService`; mỗi lần ghi tăng số phiên bản (`ver`) để các máy đồng bộ.

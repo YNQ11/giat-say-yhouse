@@ -1,5 +1,18 @@
 /* Tiện ích dùng chung cho app quầy và app thành viên */
 const $ = (sel, root = document) => root.querySelector(sel);
+/* Tải thư viện ngoài khi cần (không chặn lúc mở app) */
+const _libs = {};
+function loadScript(src) {
+  if (!_libs[src]) _libs[src] = new Promise((resolve, reject) => {
+    const s = document.createElement('script'); s.src = src; s.async = true;
+    s.onload = resolve; s.onerror = () => { delete _libs[src]; reject(new Error('Không tải được thư viện, kiểm tra mạng')); };
+    document.head.appendChild(s);
+  });
+  return _libs[src];
+}
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';
+const SCAN_LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+const needQR = () => (window.QRCode ? Promise.resolve() : loadScript(QR_LIB));
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 async function api(action, data = {}) {
