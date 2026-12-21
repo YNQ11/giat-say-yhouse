@@ -1,6 +1,6 @@
 # BÀN GIAO – App quản lý tiệm GIẶT SẤY Y.HOUSE (Yhouse Wash & Juice)
 
-Cập nhật: **18/12/2026** (kiểm tra lại toàn bộ repo + dữ liệu Sheet). Bản trước: 14/12/2026.
+Cập nhật: **21/12/2026** (nhận đồ camera trước) · kiểm tra toàn bộ: 18/12/2026 (kiểm tra lại toàn bộ repo + dữ liệu Sheet). Bản trước: 14/12/2026.
 
 ## 0. Tóm tắt tình trạng
 
@@ -28,7 +28,8 @@ Thông tin tiệm đã điền: Số 4 Bàu Bàng, Phường Tân Bình, TP. H�
 ### App quầy (`quay.html` + `quay.js`)
 Menu: **Nhận đồ · Đơn hàng · Khách · Doanh thu · Bảng giá · Cài đặt**. Ba mục *Doanh thu, Bảng giá, Cài đặt* cần **mật khẩu quản trị** (tự khóa sau 10 phút không thao tác).
 
-- **Nhận đồ (1 bước)**: gõ "tên + 3 số cuối SĐT" vào 1 ô → thành viên khớp hiện huy hiệu *Thành viên*, dòng cuối là chính tên vừa gõ với huy hiệu *Vãng lai*; hoặc 📷 quét QR thẻ thành viên; hoặc Đăng ký thành viên tại chỗ (hiện QR để khách mở app). Chọn **giờ hẹn lấy** (chip có chấm mức độ đông) + ghi chú → **chụp ảnh đồ khách (bắt buộc, tối đa 3 ảnh, nén ~200KB; không chụp được phải chọn lý do)** → Tạo đơn → ghi `số đơn – tên – 3 số cuối` lên băng keo.
+- **Nhận đồ – camera trước (21/12, cho người lớn tuổi)**: mở app là hiện **khung camera** (getUserMedia, camera sau). Bấm nút tròn để chụp 1–3 ảnh → **Tiếp tục: điền thông tin** → chọn khách, giờ hẹn (nút to), ghi chú → **✅ Xong – Tạo đơn** → hiện số đơn ghi băng keo → bấm Xong là quay lại camera. Không mở được camera trực tiếp thì hiện nút chụp bằng ứng dụng camera; "Không chụp được ảnh" chọn lý do bằng nút to. Bên dưới camera: nút **⚖️ Đồ giặt xong – cân & tính tiền** (mở Đơn hàng, lọc Đang giặt) và ô Khách đến lấy đồ. Camera tự tắt khi chuyển tab/ẩn app.
+- **Nhận đồ (cách chọn khách)**: gõ "tên + 3 số cuối SĐT" vào 1 ô → thành viên khớp hiện huy hiệu *Thành viên*, dòng cuối là chính tên vừa gõ với huy hiệu *Vãng lai*; hoặc 📷 quét QR thẻ thành viên; hoặc Đăng ký thành viên tại chỗ (hiện QR để khách mở app). Chọn **giờ hẹn lấy** (chip có chấm mức độ đông) + ghi chú → **chụp ảnh đồ khách (bắt buộc, tối đa 3 ảnh, nén ~200KB; không chụp được phải chọn lý do)** → Tạo đơn → ghi `số đơn – tên – 3 số cuối` lên băng keo.
 - **Đơn khách đặt trước**: khách đặt trên app → hiện ở Nhận đồ + email báo chủ tiệm; quét thẻ khách là điền sẵn giờ hẹn/ghi chú.
 - **Mức độ đông giờ hẹn**: 5 máy (CaiDat `soMay`, mặc định 5), mỗi đơn ~3 tiếng (`gioGiat`, mặc định 3): ≤2 đơn cùng lúc = Vắng, 3–4 = Hơi đông, ≥5 = Đông.
 - **Giặt xong**: mở đơn → nhập kg từng dịch vụ → **Thanh toán & in phiếu thu**. Áp **giá tối thiểu 30.000đ/lần** (`giaToiThieu`, mặc định 30.000; 0 = tắt) – bù phần thiếu, ghi chú trên đơn, áp trước ưu đãi. Gửi email báo khách.

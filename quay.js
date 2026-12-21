@@ -196,6 +196,7 @@ function renderStats() {
 }
 
 function go(view) {
+  if (view !== 'nhan') camStop();
   S.view = view;
   $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   $$('.view').forEach((v) => (v.hidden = v.id !== 'v-' + view));
@@ -315,40 +316,164 @@ function qtSetup(view, box) {
    Bấm 1 dòng là chọn xong khách. Thành viên có app thì quét QR; khách muốn đăng ký thì bấm Đăng ký.
    Khách đọc sai tên: chấp nhận, lúc khách đến lấy đồ nhân viên hỏi lại rồi bấm ✏️ Sửa khách trên đơn.
    Sau đó: chụp ảnh đồ khách (bắt buộc; không chụp được thì ghi lý do) → Tạo đơn, ghi số đơn lên băng keo */
-const newNhan = () => ({ mode: 'tim', member: null, results: [], q: '', vl: { ten: '', sdt: '', email: '' }, reg: null, photos: [], skip: false, lyDo: '' });
+const newNhan = () => ({ step: 'chup', mode: 'tim', member: null, results: [], q: '', vl: { ten: '', sdt: '', email: '' }, reg: null, photos: [], skip: false, lyDo: '' });
 const APP_KHACH = () => (window.APP_KHACH_URL || location.href.replace(/[^/]*([?#].*)?$/, ''));
 const ANH_TOI_DA = 3;
 const LY_DO = ['Camera điện thoại bị lỗi', 'Máy tính không có camera', 'Khách vội, không kịp chụp'];
 
+/* Nhận đồ 2 bước (dễ dùng cho người lớn tuổi):
+   Bước 1 – mở app là thấy camera: chụp đồ khách (1–3 ảnh) → "Tiếp tục".
+   Bước 2 – điền khách, giờ hẹn lấy, ghi chú → "Tạo đơn". */
 function renderNhan() {
   if (!S.nhan) S.nhan = newNhan();
-  S.nhan.maDat = ''; // vẽ lại form: điền lại thông tin đặt trước (nếu có)
-  $('#v-nhan').innerHTML = `${pickupBar()}
+  if (S.nhan.step === 'dien') return renderNhanDien();
+  renderNhanChup();
+}
+
+/* ---------- Bước 1: chụp ảnh ---------- */
+function renderNhanChup() {
+  const n = S.nhan;
+  $('#v-nhan').innerHTML = `
     <div id="dt-box"></div>
-    <div class="cols2">
-    <div class="col">
+    <div class="card cam-card">
+      <div class="big-step"><span class="step">1</span>Chụp ảnh đồ của khách</div>
+      <div class="cam-wrap" id="cam-wrap">
+        <video id="cam-video" playsinline muted autoplay></video>
+        <div class="cam-msg" id="cam-msg"><span class="spin"></span> Đang mở camera…</div>
+      </div>
+      <div class="cam-bar">
+        <div class="cam-thumbs" id="cam-thumbs"></div>
+        <button class="shutter" id="cam-shot" aria-label="Chụp ảnh" disabled><span></span></button>
+        <div class="cam-count" id="cam-count"></div>
+      </div>
+      <label class="btn soft block mt-s" id="cam-file-btn" hidden>📁 Chọn / chụp ảnh bằng ứng dụng camera
+        <input type="file" accept="image/*" capture="environment" id="cam-file" class="file-vh" multiple></label>
+      <button class="btn pri block xl mt" id="cam-next" disabled>Tiếp tục: điền thông tin ›</button>
+      <button class="btn ghost block mt-s" id="cam-skip">Không chụp được ảnh</button>
+    </div>
+    <button class="btn block lg mt big-link" id="go-can">⚖️ Đồ giặt xong – cân & tính tiền</button>
+    ${pickupBar()}`;
+  bindPickup(); renderDatTruoc();
+  $('#go-can').addEventListener('click', () => { camStop(); S.filter = 'dang_giat'; go('don'); });
+  $('#cam-shot').addEventListener('click', camShot);
+  $('#cam-next').addEventListener('click', () => { camStop(); n.step = 'dien'; renderNhan(); });
+  $('#cam-skip').addEventListener('click', camSkipSheet);
+  $('#cam-file').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, ANH_TOI_DA - n.photos.length);
+    try { for (const f of files) n.photos.push(await compressPhoto(f)); n.skip = false; n.lyDo = ''; }
+    catch (err) { toast(err.message, 'err'); }
+    e.target.value = ''; camThumbs();
+  });
+  camThumbs();
+  camStart();
+}
+
+function camThumbs() {
+  const n = S.nhan; const box = $('#cam-thumbs'); if (!box) return;
+  box.innerHTML = n.photos.map((p, i) => `<div class="ph"><img src="${p}" alt="Ảnh ${i + 1}"><button class="ph-x" data-i="${i}" aria-label="Xóa ảnh">✕</button></div>`).join('');
+  $$('.ph-x', box).forEach((b) => b.addEventListener('click', () => { n.photos.splice(+b.dataset.i, 1); camThumbs(); }));
+  const full = n.photos.length >= ANH_TOI_DA;
+  $('#cam-count').innerHTML = n.photos.length ? `<b>${n.photos.length}</b>/${ANH_TOI_DA} ảnh` : `Tối đa ${ANH_TOI_DA} ảnh`;
+  const shot = $('#cam-shot'); if (shot) shot.disabled = full || !S.camStream;
+  const nx = $('#cam-next'); if (nx) { nx.disabled = !n.photos.length; nx.classList.toggle('pulse', n.photos.length > 0); }
+  const fb = $('#cam-file-btn'); if (fb) fb.classList.toggle('disabled', full);
+}
+
+async function camStart() {
+  camStop();
+  const video = $('#cam-video'); const msg = $('#cam-msg');
+  if (!video) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFail('Trình duyệt này không mở được camera trực tiếp.');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    if (!video.isConnected || S.view !== 'nhan' || (S.nhan && S.nhan.step === 'dien')) { stream.getTracks().forEach((t) => t.stop()); return; }
+    S.camStream = stream; video.srcObject = stream;
+    await video.play().catch(() => {});
+    if (msg) msg.hidden = true;
+    camThumbs();
+  } catch (e) {
+    camFail(/NotAllowed|Permission/i.test(e.name + e.message) ? 'Chưa cho phép dùng camera. Bấm biểu tượng 🔒 trên thanh địa chỉ → Cho phép Camera, rồi tải lại trang.' : 'Không mở được camera trên máy này.');
+  }
+}
+function camFail(text) {
+  const msg = $('#cam-msg'); if (msg) { msg.hidden = false; msg.innerHTML = `📷 ${esc(text)}<br><span class="small">Dùng nút bên dưới để chụp bằng ứng dụng camera.</span>`; }
+  const fb = $('#cam-file-btn'); if (fb) fb.hidden = false;
+  camThumbs();
+}
+function camStop() {
+  if (S.camStream) { S.camStream.getTracks().forEach((t) => t.stop()); S.camStream = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) camStop();
+  else if (S.view === 'nhan' && S.nhan && S.nhan.step !== 'dien' && $('#cam-video')) camStart();
+});
+
+async function camShot() {
+  const n = S.nhan; const video = $('#cam-video');
+  if (!video || !video.videoWidth || n.photos.length >= ANH_TOI_DA) return;
+  const wrap = $('#cam-wrap'); wrap.classList.remove('flash'); void wrap.offsetWidth; wrap.classList.add('flash');
+  let w = video.videoWidth, h = video.videoHeight;
+  let scale = Math.min(1, PH_MAX_SIDE / Math.max(w, h)); let out = '';
+  for (let pass = 0; pass < 4 && !out; pass++) {
+    const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    for (const q of [0.72, 0.6, 0.5, 0.4]) { const d = c.toDataURL('image/jpeg', q); if (b64Bytes(d) <= PH_TARGET) { out = d; break; } }
+    scale *= 0.75;
+  }
+  if (!out) { toast('Không lưu được ảnh, chụp lại giúp', 'err'); return; }
+  n.photos.push(out); n.skip = false; n.lyDo = '';
+  camThumbs();
+  if (n.photos.length >= ANH_TOI_DA) toast(`Đủ ${ANH_TOI_DA} ảnh – bấm "Tiếp tục"`, 'ok');
+}
+
+function camSkipSheet() {
+  const n = S.nhan;
+  const body = openSheet(`
+    <h2>Không chụp được ảnh?</h2>
+    <p class="small muted">Chọn lý do rồi bấm Tiếp tục.</p>
+    <div class="btn-col mt">${LY_DO.map((t) => `<button class="btn block lg ly-btn" data-ly="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <input class="inp mt" id="ly-khac" placeholder="Lý do khác…">
+    <button class="btn pri block xl mt" id="ly-ok">Tiếp tục: điền thông tin ›</button>`);
+  let ly = '';
+  $$('.ly-btn', body).forEach((b) => b.addEventListener('click', () => { ly = b.dataset.ly; $('#ly-khac', body).value = ''; $$('.ly-btn', body).forEach((x) => x.classList.toggle('pri', x === b)); }));
+  $('#ly-khac', body).addEventListener('input', (e) => { ly = e.target.value; $$('.ly-btn', body).forEach((x) => x.classList.remove('pri')); });
+  $('#ly-ok', body).addEventListener('click', () => {
+    if (!ly.trim()) { toast('Chọn hoặc ghi lý do', 'err'); return; }
+    n.photos = []; n.skip = true; n.lyDo = ly.trim(); n.step = 'dien';
+    closeSheet(); camStop(); renderNhan();
+  });
+}
+
+/* ---------- Bước 2: điền thông tin ---------- */
+function renderNhanDien() {
+  const n = S.nhan;
+  n.maDat = ''; // vẽ lại form: điền lại thông tin đặt trước (nếu có)
+  $('#v-nhan').innerHTML = `
     <div class="card">
-      <div class="card-h"><h2><span class="step">1</span>Khách hàng</h2><a href="#" class="small" id="qr-app">📱 QR app thành viên</a></div>
+      <div class="row between">
+        <div class="big-step" style="margin:0"><span class="step done">✓</span>Ảnh đồ khách</div>
+        <button class="btn sm" id="back-cam">📷 Chụp lại</button>
+      </div>
+      ${n.photos.length ? `<div class="ph-strip mt-s">${n.photos.map((p, i) => `<img src="${p}" alt="Ảnh ${i + 1}">`).join('')}</div>`
+        : `<div class="callout amber mt-s small">Không có ảnh – lý do: <b>${esc(n.lyDo)}</b></div>`}
+    </div>
+    <div id="dt-box"></div>
+    <div class="card big-form">
+      <div class="big-step"><span class="step">2</span>Khách hàng</div>
       <div id="kh-box"></div>
+      <a href="#" class="small" id="qr-app" style="display:inline-block;margin-top:10px">📱 QR app thành viên</a>
     </div>
-    </div>
-    <div class="col">
-    <div class="card">
-      <div class="card-h"><h2><span class="step">2</span>Thông tin đơn</h2></div>
-      <label class="field"><span>Dự kiến khách lấy đồ</span>
+    <div class="card big-form">
+      <div class="big-step"><span class="step">3</span>Khi nào khách lấy đồ?</div>
+      <div class="chips chips-big" id="hen-chips"></div>
+      <label class="field mt-s"><span>Hoặc chọn ngày giờ khác</span>
         <input class="inp" id="nh-hen" type="datetime-local"></label>
-      <div class="chips mt-s" id="hen-chips"></div>
       <div id="hen-muc"></div>
-      <label class="field"><span>Ghi chú <em>(đồ ố, rách sẵn, giặt riêng, để quên đồ trong túi…)</em></span>
-        <textarea class="inp" id="nh-note" rows="2" placeholder="VD: 1 áo trắng giặt riêng, áo sơ mi ố cổ"></textarea></label>
+      <label class="field"><span>Ghi chú <em>(không bắt buộc: đồ ố, rách sẵn, giặt riêng…)</em></span>
+        <textarea class="inp" id="nh-note" rows="2" placeholder="VD: 1 áo trắng giặt riêng"></textarea></label>
     </div>
-    <div class="card">
-      <div class="card-h"><h2><span class="step">3</span>Ảnh đồ khách <em class="req">bắt buộc</em></h2><span class="tiny" id="ph-count"></span></div>
-      <div id="ph-box"></div>
-    </div>
-    <button class="btn pri block lg mt" id="nh-tao" data-busy="Đang tạo đơn…">Tạo đơn nhận đồ</button>
-    </div>
-    </div>`;
+    <button class="btn pri block xl mt" id="nh-tao" data-busy="Đang tạo đơn…">✅ Xong – Tạo đơn</button>
+    <button class="btn ghost block mt-s" id="nh-huy">Hủy, nhận khách khác</button>`;
   const pad = (x) => String(x).padStart(2, '0');
   const toLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const at = (addDay, h) => { const d = new Date(); d.setDate(d.getDate() + addDay); d.setHours(h, 0, 0, 0); return d; };
@@ -374,9 +499,9 @@ function renderNhan() {
   henMuc(); renderDatTruoc();
   $('#nh-tao').addEventListener('click', (e) => busy(e.currentTarget, taoDon).catch(() => {}));
   $('#qr-app').addEventListener('click', (e) => { e.preventDefault(); showAppQR(); });
-  bindPickup();
+  $('#back-cam').addEventListener('click', () => { n.step = 'chup'; renderNhan(); });
+  $('#nh-huy').addEventListener('click', (e) => confirmTap(e.currentTarget, 'Bấm lần nữa để hủy', () => { S.nhan = newNhan(); renderNhan(); }));
   renderKhBox();
-  renderPhotos();
 }
 
 /* Chấm màu mức độ đông trên các nút giờ hẹn nhanh (vẽ lại khi dữ liệu mới về) */
@@ -432,6 +557,7 @@ function renderDatTruoc() {
     if (!m) throw new Error('Không tìm thấy thành viên ' + r.maKH);
     S.nhan.member = m; S.nhan.reg = null; S.nhan.mode = 'tim'; renderKhBox();
     const f = $('#kh-box'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else toast(`Đã chọn khách ${m.hoTen}. Chụp ảnh đồ rồi bấm "Tiếp tục"`, 'ok');
   }).catch(() => {})));
   $$('.dt-huy', box).forEach((b) => b.addEventListener('click', () => confirmTap(b, 'Hủy?', () => busy(b, async () => {
     const d = await nv('nv_dattruoc_huy', { id: b.closest('.item').dataset.id });
@@ -726,8 +852,7 @@ async function taoDon() {
   }
   if (n.photos.length) data.anh = n.photos;
   else if (n.skip && n.lyDo.trim()) data.anhBoQua = n.lyDo.trim();
-  else if (n.skip) { const f = $('#ph-lydo'); if (f) f.focus(); throw new Error('Ghi lý do không chụp được ảnh'); }
-  else throw new Error('Chụp ít nhất 1 ảnh đồ khách (hoặc tích "Không chụp được ảnh" và ghi lý do)');
+  else { n.step = 'chup'; renderNhan(); throw new Error('Chưa có ảnh đồ khách – chụp ít nhất 1 ảnh'); }
   if (data.anh) $('#nh-tao').innerHTML = '<span class="spin"></span>Đang gửi ảnh & tạo đơn…';
   const o = await nv('nv_taodon', data);
   upsertOrder(o);
@@ -748,7 +873,7 @@ async function taoDon() {
       ${o.loaiKhach === 'vanglai' ? `<p class="small muted">Khách đến lấy: tìm "<b>${esc(o.tenKhach)} ${esc(o.sdtCuoi)}</b>" ở thanh Khách đến lấy đồ.</p>` : ''}
       <button class="btn pri block lg mt" id="ok-next">Xong – nhận đơn tiếp</button>
     </div>`, { sticky: true });
-  $('#ok-next', body).addEventListener('click', () => { closeSheet(); S.nhan = newNhan(); renderNhan(); });
+  $('#ok-next', body).addEventListener('click', () => { closeSheet(); S.nhan = newNhan(); renderNhan(); window.scrollTo(0, 0); });
 }
 
 /* Quét QR bằng camera */
